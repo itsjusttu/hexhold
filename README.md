@@ -48,7 +48,7 @@ The target was 35-60%, with the mildest setting that reaches it, so the season w
 |---|---|
 | `gno/p/` | pure packages: rules engine, commit-reveal, scripted player |
 | `gno/r/` | realms: world, quick arena, example plugin |
-| `scripts/` | deploy script, season simulator |
+| `scripts/` | tests, deploy script, season simulator |
 | `keeper/` | off-chain epoch cranker and house bots |
 | `web/` | browser client |
 | `agent/` | sample AI player |
@@ -59,7 +59,7 @@ Open the repository in a GitHub Codespace or any Dev Container host. The contain
 
 ```sh
 bash .devcontainer/verify.sh   # checks the toolchain
-cd gno && gno test ./...       # runs the tests
+bash scripts/test.sh           # tests, lint, format check
 ```
 
 Hexhold is an independent project and is not affiliated with or endorsed by Gno.land.

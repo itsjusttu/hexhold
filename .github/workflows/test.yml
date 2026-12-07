@@ -32,9 +32,6 @@ jobs:
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Test, lint and check formatting
-        working-directory: gno
         run: |
-          gno test ./...
-          gno lint ./...
-          gno fmt -diff ./...
+          scripts/test.sh
           git diff --exit-code
