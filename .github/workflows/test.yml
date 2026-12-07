@@ -1,0 +1,40 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  GNO_VERSION: v1.8.1
+  GNO_COMMIT: 296f29ac3a70e2110bdc84c0975aa43625b31132
+
+jobs:
+  gno:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.25.9"
+          cache: false
+
+      - name: Install gno
+        run: |
+          git clone --depth 1 --branch "$GNO_VERSION" https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
+          test "$(git -C "$RUNNER_TEMP/gno" rev-parse HEAD)" = "$GNO_COMMIT"
+          make -C "$RUNNER_TEMP/gno/gnovm" install
+          echo "GNOROOT=$RUNNER_TEMP/gno" >> "$GITHUB_ENV"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Test, lint and check formatting
+        working-directory: gno
+        run: |
+          gno test ./...
+          gno lint ./...
+          gno fmt -diff ./...
+          git diff --exit-code

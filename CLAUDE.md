@@ -51,14 +51,27 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 - `gno/r/<ns>/hexhold/plugins/<name>`: example plugin.
 - Replays are recomputed from stored inputs, not stored. Resources accrue lazily. The client animates the chain's event log and never re-simulates.
 
-## Open items (proposed in P0, not yet confirmed by the user: ask before relying on them)
-1. Keep one tx per epoch, accepting that results arrive one epoch late.
-2. Judges play without a wallet through the engine's `Simulate` over `vm/qeval`; one tx makes the replay official.
-3. Season length configurable; 24-hour seasons on the hackathon world (7-day seasons do not fit before judging).
+## Decisions (confirmed by the user, 2026-12-07)
+1. One tx per epoch: reveal the previous orders and commit the next. Results arrive one epoch late.
+2. Judges play without a wallet through `Simulate` over `vm/qeval`; one tx makes the replay official.
+3. Season length is configurable; the hackathon world uses 24-hour seasons.
 4. Plugins are data only (stat blocks); plugin code never runs during resolution.
 
+## P0 review notes from the user
+- Browser CORS for `vm/qeval` and `vm/qrender` on the public Onyx RPC: **checked 2026-12-07 in headless Chrome from a foreign origin, works** (`access-control-allow-origin: *`). No proxy needed.
+- Start the `web/` three.js skeleton with mock data on Dec 9-10, in parallel with P2/P3.
+- Final world deploy no later than Dec 14.
+- AI agent: scripted gnomcp agent first, with an optional LLM hook.
+
+## Accounts
+- Deployer address: `g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj` (the key is `hexhold-deployer` in the user's Codespace). Funded with 300 GNOT on 2026-12-07.
+- Package paths: `gno.land/{p,r}/<deployer>/hexhold/<name>/vN`.
+
+## Status
+- P1 engine: code and tests done (`gno/p/engine`). Deploy of `engine/v1` to Onyx is run by the user with `scripts/deploy.sh`.
+
 ## Chain facts (checked 2026-12-07, re-check if something disagrees)
-- Onyx testnet: chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`, gnoweb `https://onyx.testnets.gno.land`, faucet `https://faucet.gno.land` (choose Onyx; amount per request unknown).
+- Onyx testnet: chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`, gnoweb `https://onyx.testnets.gno.land`, faucet `https://faucet.gno.land` (choose Onyx).
 - Gno v1.8.1 (Onyx runs v1.8.1-rc.1, same code).
 - Gas price 1 ugnot per 1000 gas, block max gas 3B, block time about 3.5 s.
 - Storage deposit 100 ugnot per byte: keep state compact.
@@ -66,7 +79,7 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 - A new Adena account needs one outgoing tx before fee estimation works. Adena's default fee is below the Onyx minimum, so the client sets gas and fee.
 
 ## Toolchain
-Dev happens in a GitHub Codespace (WSL does not work on the user's PC; do not try to fix it). `bash .devcontainer/verify.sh` checks the tools. `GNOHOME` is `~/.gno`.
+The user's Codespace holds the keys and runs deploys (WSL does not work on the user's PC; do not try to fix it). A builder session on the Windows PC can use a portable Go and gno v1.8.1 built in a temp folder; CI (`.github/workflows/test.yml`) is the Linux check. `bash .devcontainer/verify.sh` checks the tools. `GNOHOME` is `~/.gno`.
 
 ## Reference projects in this hackathon
 github.com/AlgofootPrint/Kifora, github.com/ariefdarmawant/torchbeat, github.com/0xNana/Altair. Learn from them; never copy their code.
