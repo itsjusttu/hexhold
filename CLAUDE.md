@@ -68,12 +68,20 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 - Package paths: `gno.land/{p,r}/<deployer>/hexhold/<name>/vN`.
 
 ## Status
-- P1 done (2026-12-07): `gno/p/engine`, tests, gas filetests. Reviewed by the user; deploy of `engine/v1` to Onyx is run by the user with `scripts/deploy.sh`.
-- Also written during the review: `gno/p/commit` (commit-reveal; only a broken commitment is penalised) and `gno/p/bot` (scripted player, for house bots and the simulator). Neither is deployed yet.
+- P1 done (2026-12-07): `gno/p/engine`, tests, gas filetests. `engine/v1` is **live on Onyx** (deployed by the user 2026-12-08, height 1697739, tx `/43y/8mtnOIK/zB7/2dvz/vSD9tvl2dMjqB6bUErzkw=`, 68.8M gas). It is immutable: engine changes need `engine/v2`.
+- Also written during the review: `gno/p/commit` (commit-reveal; only a broken commitment is penalised) and `gno/p/bot` (scripted player, for house bots and the simulator).
 - First world settings, chosen by the user: `Config{FreeHexes: 12, Upkeep: 32, Shield: 6}`. With them the epoch-48 leader won 57% of 60 scripted seasons.
-- The world realm must bring the world up to the current epoch before `AddPlayer` or `Respawn`: income and the newcomer shield count from the world's epoch.
+- Income and the newcomer shield count from the world's epoch, which is the last resolved turn. The world realm does not catch the world up before a join; the keeper keeps it within two epochs of the clock.
 - Balance target from the user: the mid-season leader wins about 35-60% of games, mildest setting that gets there, at least 30 seeds per setting.
-- Next: P2, after the user's OK.
+- P2 written (2026-12-08): `gno/r/world` (`world/v1`). Turn k is sealed in epoch k, revealed in k+1, due for `Crank` from epoch k+2. The log stores turn inputs, joins and respawns; a checkpoint is taken before a turn once 8 entries pile up. Season rollover happens in `Crank`; `NewSeason` is admin-only. Tested end to end on gnodev. Deploy order: `commit/v1`, wait until live, then `world/v1`. `bot/v1` is not needed until house bots.
+- Next: P3 (quick arena, keeper, house bots), after the user's OK.
+
+## Gno and gnoweb gotchas (found while building)
+- `testing.SetRealm` applies to the frame that calls it: set the caller in the same function that does `Fn(cross(cur), ...)`.
+- `gno test` on Windows cannot download packages from the chain (path bug), so tests here import only local packages and the stdlib.
+- A realm filetest needs `// PKGPATH:` on line 1, and `// Gas:` already present before `-update-golden-tests` pins gas.
+- gnodev makes a block only when a transaction arrives, so its clock stands still between transactions. Onyx makes blocks every few seconds.
+- gnoweb shows every markdown image on its own line, drops a `<gno-form>` without inputs, and passes `?query` on to `Render`. Base64 costs ~3,800 gas per byte in Gno: keep SVGs small.
 
 ## Chain facts (checked 2026-12-07, re-check if something disagrees)
 - Onyx testnet: chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`, gnoweb `https://onyx.testnets.gno.land`, faucet `https://faucet.gno.land` (choose Onyx).
