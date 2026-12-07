@@ -8,7 +8,7 @@ import (
 
 // Byte layout of a World, big endian:
 //
-//	header   16 bytes: version, radius, maxPlayers, numPlayers, epoch(4), mapSeed(8)
+//	header   18 bytes: version, radius, maxPlayers, numPlayers, epoch(4), mapSeed(8), freeHexes, upkeep
 //	players  maxPlayers x 21 bytes: gold(4) score(4) since(4) income(2) points(2) tiles(2) loadout(3)
 //	hexes    TileCount(radius) x 9 bytes: terrain, owner, building, spears(2) riders(2) archers(2)
 //
@@ -16,7 +16,7 @@ import (
 // stores a world locks its storage deposit once and not on every epoch.
 const (
 	version    = 1
-	headerSize = 16
+	headerSize = 18
 	playerSize = 21
 	tileSize   = 9
 
@@ -25,6 +25,9 @@ const (
 	offNumPlayers = 3
 	offEpoch      = 4
 	offSeed       = 8
+	endSeed       = 16
+	offFreeHexes  = 16
+	offUpkeep     = 17
 
 	offGold    = 0
 	offScore   = 4
@@ -45,6 +48,13 @@ type Config struct {
 	Radius     int
 	MaxPlayers int
 	Seed       []byte // shapes the map
+
+	// Upkeep makes large realms expensive to run, so that a leader cannot
+	// simply snowball. A player who holds e hexes more than FreeHexes pays
+	// e*e/Upkeep gold each epoch, but always keeps a quarter of the income.
+	// Upkeep 0 turns the rule off.
+	FreeHexes int
+	Upkeep    int
 }
 
 // World is a running game. Players are numbered from 1; owner 0 is neutral.
@@ -98,7 +108,8 @@ type Tile struct {
 type Player struct {
 	Gold    int
 	Score   int
-	Income  int // gold per epoch
+	Income  int // gold per epoch, before upkeep
+	Upkeep  int // gold per epoch spent on holding a large realm
 	Points  int // score per epoch
 	Tiles   int
 	Loadout [NumClasses]int // unit type id for each class
@@ -112,12 +123,17 @@ func New(cfg Config, rules *Ruleset) (*World, error) {
 	if cfg.MaxPlayers < 2 || cfg.MaxPlayers > MaxPlayers {
 		return nil, errors.New("engine: player limit must be 2 to 64")
 	}
+	if cfg.FreeHexes < 0 || cfg.FreeHexes > 255 || cfg.Upkeep < 0 || cfg.Upkeep > 255 {
+		return nil, errors.New("engine: upkeep settings must be 0 to 255")
+	}
 	data := make([]byte, size(cfg.Radius, cfg.MaxPlayers))
 	data[0] = version
 	data[offRadius] = byte(cfg.Radius)
 	data[offMaxPlayers] = byte(cfg.MaxPlayers)
 	sum := sha256.Sum256(cfg.Seed)
-	copy(data[offSeed:headerSize], sum[:8])
+	copy(data[offSeed:endSeed], sum[:8])
+	data[offFreeHexes] = byte(cfg.FreeHexes)
+	data[offUpkeep] = byte(cfg.Upkeep)
 
 	w := open(data, rules)
 	w.generate()
@@ -241,7 +257,8 @@ func (w *World) Player(p int) Player {
 		Points: w.get16(o + offPoints),
 		Tiles:  w.get16(o + offTiles),
 	}
-	out.Gold = w.get32(o+offGold) + out.Income*elapsed
+	out.Upkeep = w.upkeep(out.Income, out.Tiles)
+	out.Gold = w.get32(o+offGold) + (out.Income-out.Upkeep)*elapsed
 	out.Score = w.get32(o+offScore) + out.Points*elapsed
 	for c := 0; c < NumClasses; c++ {
 		out.Loadout[c] = int(w.data[o+offLoadout+c])
@@ -271,9 +288,25 @@ func (w *World) settle(p int) {
 	if elapsed == 0 {
 		return
 	}
-	w.put32(o+offGold, w.get32(o+offGold)+w.get16(o+offIncome)*elapsed)
+	income := w.get16(o + offIncome)
+	net := income - w.upkeep(income, w.get16(o+offTiles))
+	w.put32(o+offGold, w.get32(o+offGold)+net*elapsed)
 	w.put32(o+offScore, w.get32(o+offScore)+w.get16(o+offPoints)*elapsed)
 	w.put32(o+offSince, epoch)
+}
+
+// upkeep is what holding a realm costs each epoch; see Config.
+func (w *World) upkeep(income, tiles int) int {
+	divisor := int(w.data[offUpkeep])
+	extra := tiles - int(w.data[offFreeHexes])
+	if divisor == 0 || extra <= 0 {
+		return 0
+	}
+	cost := extra * extra / divisor
+	if most := income - income/4; cost > most {
+		return most
+	}
+	return cost
 }
 
 func (w *World) spend(p, amount int) {

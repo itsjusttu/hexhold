@@ -1,0 +1,59 @@
+// A whole season played by eight scripted players through the real engine.
+// scripts/simulate.sh fills in the placeholders.
+package main
+
+import (
+	"strconv"
+
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+)
+
+func main() {
+	seed := "@SEED@"
+	w, err := engine.New(engine.Config{Radius: 8, MaxPlayers: 16, Seed: []byte(seed), FreeHexes: @FREE@, Upkeep: @UPKEEP@}, engine.NewRuleset())
+	if err != nil {
+		panic(err)
+	}
+	for p := 0; p < 8; p++ {
+		if _, err := w.AddPlayer([engine.NumClasses]int{0, 1, 2}); err != nil {
+			panic(err)
+		}
+	}
+	leader, changes, respawns := 0, 0, 0
+	for epoch := 1; epoch <= 96; epoch++ {
+		t := engine.Turn{Epoch: epoch, Seed: []byte(seed + strconv.Itoa(epoch))}
+		for p := 1; p <= w.NumPlayers(); p++ {
+			if orders := bot.Orders(w, p, bot.Styles(p)); len(orders) > 0 {
+				t.Orders = append(t.Orders, engine.PlayerOrders{Player: p, Orders: orders})
+			}
+		}
+		if _, err := w.Resolve(t); err != nil {
+			panic(err)
+		}
+		for p := 1; p <= w.NumPlayers(); p++ {
+			if w.Player(p).Tiles == 0 && w.Respawn(p) == nil {
+				respawns++
+			}
+		}
+		if now := w.Leader(); now != leader {
+			if epoch > 8 {
+				changes++
+			}
+			leader = now
+		}
+		if epoch%12 == 0 {
+			crown := w.Tile(w.Index(0, 0)).Owner
+			line := "at " + strconv.Itoa(epoch) + " crown " + strconv.Itoa(crown) + " :"
+			for p := 1; p <= w.NumPlayers(); p++ {
+				pl := w.Player(p)
+				line += " " + strconv.Itoa(pl.Tiles) + "/" + strconv.Itoa(pl.Score)
+			}
+			println(line)
+		}
+	}
+	println("end leader " + strconv.Itoa(leader) + " changes " + strconv.Itoa(changes) + " respawns " + strconv.Itoa(respawns))
+}
+
+// Output:
+//

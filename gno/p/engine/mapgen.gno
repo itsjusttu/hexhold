@@ -11,9 +11,13 @@ const (
 )
 
 const (
-	goldGuard  = 5 // neutral units on a gold hex
-	crownGuard = 6 // neutral units of each class on the crown
-	spawnGap   = 3 // least distance between two keeps
+	goldGuard  = 5   // neutral units on a gold hex
+	crownGuard = 6   // neutral units of each class on the crown
+	spawnGap   = 3   // preferred distance between two keeps
+	unclaimed  = 999 // ranks unclaimed land above any realm's
+
+	classWeight = 1000000
+	fewKeeps    = 18 // up to here, measuring beats flooding
 )
 
 // generate draws the map. Terrain has six-fold symmetry around the crown, so
@@ -21,7 +25,7 @@ const (
 // which keeps every passable hex reachable.
 func (w *World) generate() {
 	radius := w.Radius()
-	seed := w.data[offSeed:headerSize]
+	seed := w.data[offSeed:endSeed]
 	n := w.NumTiles()
 	done := make([]bool, n)
 	hasGold := false
@@ -79,7 +83,7 @@ func (w *World) generate() {
 func (w *World) paint(orbit [NumDirs]int, t int) {
 	var guard Units
 	if t == Gold {
-		class := draw(w.data[offSeed:headerSize], drawGuard, orbit[0], 0) % NumClasses
+		class := draw(w.data[offSeed:endSeed], drawGuard, orbit[0], 0) % NumClasses
 		guard[class] = goldGuard
 	}
 	for _, i := range orbit {
@@ -155,7 +159,8 @@ func (w *World) Respawn(p int) error {
 	return nil
 }
 
-// found places a keep, its garrison and the free hexes around it.
+// found places a keep, its garrison and the free hexes around it. Whatever
+// stood on the keep's hex before is gone.
 func (w *World) found(p, home int) {
 	w.setOwner(home, p)
 	w.setBuilding(home, Keep)
@@ -172,43 +177,116 @@ func (w *World) found(p, home int) {
 	}
 }
 
-// spawnSite picks the free hex farthest from every keep, preferring the rim.
+// spawnSite picks where a new keep goes. On an open map that is the unclaimed
+// hex farthest from every keep, preferring the rim. When the map is crowded the
+// rules relax step by step, so that a player can join at any point of a game:
+// first an unguarded hex, taken from the largest realm if none is unclaimed,
+// and as a last resort any hex that is not a keep or the crown. It fails only
+// when keeps and mountains cover the whole map.
 func (w *World) spawnSite(p int) (int, bool) {
 	radius := w.Radius()
 	n := w.NumTiles()
-	var keeps []int // q, r pairs
-	for i := 0; i < n; i++ {
-		if w.data[w.base+i*tileSize+offBuilding] == Keep {
-			q, r := w.Coord(i)
-			keeps = append(keeps, q, r)
-		}
+	gaps := w.keepDistances()
+	held := make([]int, w.MaxPlayers()+1)
+	for q := 1; q <= w.NumPlayers(); q++ {
+		held[q] = w.get16(w.playerOff(q) + offTiles)
 	}
 
 	best, bestScore, bestTie := -1, -1, -1
 	for i := 0; i < n; i++ {
 		t := w.Tile(i)
-		if t.Owner != 0 || t.Units.Total() > 0 ||
-			t.Terrain == Mountain || t.Terrain == Gold || t.Terrain == Crown {
+		if t.Terrain == Mountain || t.Terrain == Crown || t.Building == Keep {
 			continue
+		}
+		empty := t.Units.Total() == 0
+		open := empty && t.Owner == 0 && t.Terrain != Gold
+		gap := int(gaps[i])
+		class := 0
+		switch {
+		case open && gap >= spawnGap:
+			class = 3
+		case empty && gap >= 2:
+			class = 2
+		case empty:
+			class = 1
+		}
+		// Unclaimed land comes first, then land of whoever holds the most.
+		spare := unclaimed
+		if t.Owner != 0 {
+			spare = held[t.Owner]
 		}
 		q, r := w.Coord(i)
-		gap := 2 * radius
-		for k := 0; k < len(keeps) && gap >= spawnGap; k += 2 {
-			if d := Distance(q, r, keeps[k], keeps[k+1]); d < gap {
-				gap = d
-			}
-		}
-		if gap < spawnGap {
-			continue
-		}
-		score := gap*(radius+1) + Distance(q, r, 0, 0)
+		score := class*classWeight + spare*1000 + gap*(radius+1) + Distance(q, r, 0, 0)
 		if score < bestScore {
 			continue
 		}
-		tie := draw(w.data[offSeed:headerSize], drawSpawn, i, p)
+		tie := draw(w.data[offSeed:endSeed], drawSpawn, i, p)
 		if score > bestScore || tie > bestTie {
 			best, bestScore, bestTie = i, score, tie
 		}
 	}
 	return best, best >= 0
+}
+
+// keepDistances returns every hex's distance to the nearest keep, or twice the
+// radius when there is none. It has two ways of working them out that give the
+// same answer; which one costs less gas depends on how many keeps there are.
+func (w *World) keepDistances() []byte {
+	n := w.NumTiles()
+	gaps := make([]byte, n)
+	var keeps []int
+	for i := 0; i < n; i++ {
+		gaps[i] = byte(2 * w.radius)
+		if w.data[w.base+i*tileSize+offBuilding] == Keep {
+			keeps = append(keeps, i)
+		}
+	}
+	if len(keeps) <= fewKeeps {
+		w.measure(gaps, keeps)
+	} else {
+		w.flood(gaps, keeps)
+	}
+	return gaps
+}
+
+// measure compares every hex with every keep.
+func (w *World) measure(gaps []byte, keeps []int) {
+	geo := w.geo
+	for _, k := range keeps {
+		kq, kr := int(geo[2*k]), int(geo[2*k+1])
+		// Distance written out: calls cost more gas than the arithmetic.
+		for i := range gaps {
+			dq, dr := int(geo[2*i])-kq, int(geo[2*i+1])-kr
+			ds := dq + dr
+			if dq < 0 {
+				dq = -dq
+			}
+			if dr < 0 {
+				dr = -dr
+			}
+			if ds < 0 {
+				ds = -ds
+			}
+			if d := byte((dq + dr + ds) / 2); d < gaps[i] {
+				gaps[i] = d
+			}
+		}
+	}
+}
+
+// flood spreads out from all keeps at once, one step at a time.
+func (w *World) flood(gaps []byte, keeps []int) {
+	for _, k := range keeps {
+		gaps[k] = 0
+	}
+	queue := keeps
+	for k := 0; k < len(queue); k++ {
+		i := queue[k]
+		for d := 0; d < NumDirs; d++ {
+			if t := w.Neighbor(i, d); t >= 0 && gaps[t] > gaps[i]+1 {
+				gaps[t] = gaps[i] + 1
+				queue = append(queue, t)
+			}
+		}
+	}
 }

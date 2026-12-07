@@ -154,6 +154,44 @@ func TestRecomputeAndVerify(t *testing.T) {
 	}
 }
 
+// New players must be able to join a live world at any point of a season. The
+// only refusal is while an epoch is partly resolved, which is over as soon as
+// the resolution finishes.
+func TestPlayersCanJoinAtAnyTimeInASeason(t *testing.T) {
+	const seed = "midseason"
+	w := newWorld(t, 5, 32, seed)
+	join(t, w)
+	join(t, w)
+	for epoch := 1; epoch <= 40; epoch++ {
+		r, err := w.Begin(randomTurn(w, epoch, seed))
+		if err != nil {
+			t.Fatal(err.Error())
+		}
+		w.Step(r, 1)
+		if !r.Done() {
+			if _, err := w.AddPlayer(basic); err == nil {
+				t.Fatalf("epoch %d: joined in the middle of a resolution", epoch)
+			}
+		}
+		for !r.Done() {
+			w.Step(r, 4)
+		}
+		if epoch%4 == 0 {
+			p, err := w.AddPlayer(basic)
+			if err != nil {
+				t.Fatalf("epoch %d: %s", epoch, err.Error())
+			}
+			if got := w.Player(p); got.Tiles == 0 || got.Gold != StartGold || got.Score != 0 {
+				t.Fatalf("epoch %d: the newcomer starts with %v", epoch, got)
+			}
+			checkTotals(t, w)
+		}
+	}
+	if w.NumPlayers() != 12 {
+		t.Fatalf("%d players", w.NumPlayers())
+	}
+}
+
 // A fixed game must always end in the same world. If this fails after a rules
 // change, the change breaks old replays: deploy it as a new engine version.
 func TestGoldenGame(t *testing.T) {
@@ -163,7 +201,7 @@ func TestGoldenGame(t *testing.T) {
 			t.Fatal(err.Error())
 		}
 	}
-	const want = "e2efa9c9d48fedd1473a2815353dcb8de4bd8ff740a4d5e43c33a3de479ab7d0"
+	const want = "d55f6412cef2a6bafa22e466a9e57c1adec10ce1c807eb29a3e3bdf625a9be82"
 	if got := w.Hash(); got != want {
 		t.Fatalf("hash = %s", got)
 	}

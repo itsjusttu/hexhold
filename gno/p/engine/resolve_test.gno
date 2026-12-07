@@ -520,6 +520,73 @@ func TestIncomeAccruesOverSkippedEpochs(t *testing.T) {
 	}
 }
 
+// Players who sent nothing are not forfeits: only the listed players pay.
+func TestSilentPlayersPayNoPenalty(t *testing.T) {
+	w := flat(t, 3)
+	put(w, left, 1, Units{})
+	put(w, core, 2, Units{})
+	put(w, far, 3, Units{})
+	income := w.Player(1).Income
+	events, err := w.Resolve(Turn{Epoch: 1, Seed: []byte("s"), Forfeits: []int{2}})
+	if err != nil {
+		t.Fatal(err.Error())
+	}
+	if len(events) != 1 {
+		t.Fatalf("events = %v", events)
+	}
+	for _, p := range []int{1, 3} {
+		if got := w.Player(p).Gold; got != 1000+income {
+			t.Fatalf("player %d sent nothing and has %d gold", p, got)
+		}
+	}
+	if got := w.Player(2).Gold; got != (1000+income)*75/100+1 && got != (1000+income)*75/100 {
+		t.Fatalf("the forfeit has %d gold", got)
+	}
+}
+
+func TestUpkeepGrowsWithTheRealm(t *testing.T) {
+	w := flat(t, 2)
+	w.data[offFreeHexes] = 4
+	w.data[offUpkeep] = 8
+	for i := 0; i < 4; i++ {
+		put(w, i, 1, Units{})
+	}
+	if got := w.Player(1); got.Upkeep != 0 || got.Income != 8 {
+		t.Fatalf("a small realm pays upkeep: %v", got)
+	}
+	for i := 4; i < 12; i++ {
+		put(w, i, 1, Units{})
+	}
+	// 8 hexes over the free 4: 8*8/8 = 8 gold of an income of 24.
+	got := w.Player(1)
+	if got.Income != 24 || got.Upkeep != 8 {
+		t.Fatalf("income %d upkeep %d", got.Income, got.Upkeep)
+	}
+	gold := got.Gold
+	w.Resolve(Turn{Epoch: 10, Seed: []byte("s")})
+	if after := w.Player(1).Gold; after != gold+10*16 {
+		t.Fatalf("gold %d -> %d, want a net 16 per epoch", gold, after)
+	}
+	// Upkeep never takes more than three quarters of the income.
+	for i := 12; i < 37; i++ {
+		put(w, i, 1, Units{})
+	}
+	if got := w.Player(1); got.Upkeep != got.Income-got.Income/4 {
+		t.Fatalf("income %d upkeep %d", got.Income, got.Upkeep)
+	}
+	checkTotals(t, w)
+}
+
+func TestUpkeepZeroIsOff(t *testing.T) {
+	w := flat(t, 2)
+	for i := 0; i < 37; i++ {
+		put(w, i, 1, Units{})
+	}
+	if got := w.Player(1).Upkeep; got != 0 {
+		t.Fatalf("upkeep = %d", got)
+	}
+}
+
 func TestBeginRejectsBadTurns(t *testing.T) {
 	w := flat(t, 2)
 	w.Resolve(Turn{Epoch: 5})

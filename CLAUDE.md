@@ -68,7 +68,10 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 - Package paths: `gno.land/{p,r}/<deployer>/hexhold/<name>/vN`.
 
 ## Status
-- P1 engine: code and tests done (`gno/p/engine`). Deploy of `engine/v1` to Onyx is run by the user with `scripts/deploy.sh`.
+- P1 done (2026-12-07): `gno/p/engine`, tests, gas filetests. Reviewed by the user; deploy of `engine/v1` to Onyx is run by the user with `scripts/deploy.sh`.
+- Also written during the review: `gno/p/commit` (commit-reveal; only a broken commitment is penalised) and `gno/p/bot` (scripted player, for house bots and the simulator). Neither is deployed yet.
+- Balance: the season world uses `Config{FreeHexes: 12, Upkeep: 64}`. Target from the user: the mid-season leader wins about 35-60% of games, mildest setting that gets there, at least 30 seeds per setting.
+- Next: P2, after the user's OK.
 
 ## Chain facts (checked 2026-12-07, re-check if something disagrees)
 - Onyx testnet: chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`, gnoweb `https://onyx.testnets.gno.land`, faucet `https://faucet.gno.land` (choose Onyx).

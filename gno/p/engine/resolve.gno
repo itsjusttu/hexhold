@@ -28,10 +28,15 @@ const (
 )
 
 // An army on the march is a record of armySize bytes: owner, state, from(2),
-// to(2), spears(2), riders(2), archers(2), foe(2). foe is the number, plus one,
-// of the enemy army that marches the opposite way and is listed later.
+// to(2), spears(2), riders(2), archers(2), foe(2), next(2). foe is the number,
+// plus one, of the later enemy army that marches the opposite way. next is the
+// number, plus one, of the next army with the same destination, so that no step
+// ever has to search all armies.
 const (
-	armySize = 14
+	armySize = 16
+
+	offFoe  = 12
+	offNext = 14
 
 	armyMarching = 0
 	armySettled  = 1
@@ -45,7 +50,7 @@ type Resolution struct {
 	stage  int
 	cursor int
 	armies []byte
-	first  int // the first army of the player whose orders are running
+	into   []byte // for every hex, the first army marching there, plus one
 }
 
 // Done reports whether the turn is fully resolved.
@@ -82,7 +87,7 @@ func (w *World) Begin(t Turn) (*Resolution, error) {
 	}
 	w.put32(offEpoch, t.Epoch)
 	w.busy = true
-	return &Resolution{turn: t}, nil
+	return &Resolution{turn: t, into: make([]byte, 2*w.NumTiles())}, nil
 }
 
 // Step does up to limit units of work and returns the events they produced.
@@ -192,7 +197,6 @@ func (w *World) forfeit(p int) Event {
 // runOrders applies one player's builds, recruits and departures in the order
 // given.
 func (w *World) runOrders(r *Resolution, po PlayerOrders, events []Event) []Event {
-	r.first = r.numArmies()
 	for n, o := range po.Orders {
 		ev, reason := w.runOrder(r, po.Player, o)
 		if reason != "" {
@@ -312,9 +316,9 @@ func (w *World) arrive(r *Resolution, i int, events []Event) []Event {
 		sides = append(sides, Side{Player: t.Owner, Defending: true, Before: t.Units})
 	}
 	var reinforced Units
-	for j := i; j < r.numArmies(); j++ {
-		if r.get(j, 4) != dest || r.state(j) != armyMarching {
-			continue
+	for j := r.first(dest); j >= 0; j = r.get(j, offNext) - 1 {
+		if r.state(j) != armyMarching {
+			continue // lost a clash on the way
 		}
 		a := r.army(j)
 		r.settle(j)
@@ -398,30 +402,43 @@ func (r *Resolution) setUnits(i int, u Units) {
 	}
 }
 
+// first returns the first army marching to hex t, or -1.
+func (r *Resolution) first(t int) int {
+	return (int(r.into[2*t])<<8 | int(r.into[2*t+1])) - 1
+}
+
 // march adds units to the army going from one hex to another. Only the owner
-// of a hex can march from it, so each directed edge has at most one army: a
-// march along the same edge is one of this player's, and an army on the
-// reversed edge is an earlier player's.
+// of a hex can march from it, so each directed edge has at most one army.
 func (r *Resolution) march(owner, from, to int, units Units) {
-	n := r.numArmies()
-	for i := r.first; i < n; i++ {
-		if r.get(i, 2) == from && r.get(i, 4) == to {
+	last := -1
+	for i := r.first(to); i >= 0; i = r.get(i, offNext) - 1 {
+		if r.get(i, 2) == from {
 			for c := 0; c < NumClasses; c++ {
 				r.put(i, 6+2*c, capStack(r.get(i, 6+2*c)+units[c]))
 			}
 			return
 		}
+		last = i
 	}
+
+	n := r.numArmies()
 	r.armies = append(r.armies, byte(owner), armyMarching,
-		byte(from>>8), byte(from), byte(to>>8), byte(to), 0, 0, 0, 0, 0, 0, 0, 0)
+		byte(from>>8), byte(from), byte(to>>8), byte(to), 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 	r.setUnits(n, units)
-	for i := 0; i < r.first; i++ {
-		if r.get(i, 2) == to && r.get(i, 4) == from {
-			r.put(i, 12, n+1)
+	if last < 0 {
+		r.into[2*to], r.into[2*to+1] = byte((n+1)>>8), byte(n+1)
+	} else {
+		r.put(last, offNext, n+1)
+	}
+
+	// An enemy already on the reversed edge will meet this army on the way.
+	for i := r.first(from); i >= 0; i = r.get(i, offNext) - 1 {
+		if r.get(i, 2) == to && int(r.armies[i*armySize]) != owner {
+			r.put(i, offFoe, n+1)
 			return
 		}
 	}
 }
 
 // opponent returns the later army that army i meets on the way, or -1.
-func (r *Resolution) opponent(i int) int { return r.get(i, 12) - 1 }
+func (r *Resolution) opponent(i int) int { return r.get(i, offFoe) - 1 }

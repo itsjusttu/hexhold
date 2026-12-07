@@ -14,7 +14,7 @@ func main() {
 }
 
 // Gas:
-// 19370151
+// 19404651
 
 // Output:
-// 217 hexes, 2641 bytes
+// 217 hexes, 2643 bytes

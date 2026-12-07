@@ -61,7 +61,7 @@ func toward(w *engine.World, i int) int {
 }
 
 // Gas:
-// 203987215
+// 201118483
 
 // Output:
 // 260 events

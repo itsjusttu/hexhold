@@ -29,7 +29,12 @@
 //
 // Hexes pay gold and score every epoch. Income is settled only when something
 // about a player changes, so no call ever loops over all players or hexes to
-// pay them.
+// pay them. A host can charge upkeep on large realms (see Config), which slows
+// a leader down without taking anything away from small players.
+//
+// A player can join at any point of a game while there is a free seat. On a
+// crowded map the new keep takes a hex from the largest realm. The only time a
+// join is refused for timing is while an epoch is partly resolved.
 //
 // # Resolving in steps
 //

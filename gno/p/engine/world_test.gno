@@ -43,7 +43,7 @@ func checkTotals(t *testing.T, w *World) {
 	}
 	for p := 1; p <= w.NumPlayers(); p++ {
 		pl := w.Player(p)
-		if pl.Income != income[p] || pl.Points != points[p] || pl.Tiles != tiles[p] {
+		if pl.Income != income[p] || pl.Points != points[p] || pl.Tiles != tiles[p] || pl.Upkeep > pl.Income {
 			t.Fatalf("epoch %d: player %d has totals %d/%d/%d, hexes say %d/%d/%d",
 				w.Epoch(), p, pl.Income, pl.Points, pl.Tiles, income[p], points[p], tiles[p])
 		}
@@ -56,6 +56,8 @@ func TestNewRejectsBadConfig(t *testing.T) {
 		{Radius: MaxRadius + 1, MaxPlayers: 2},
 		{Radius: 3, MaxPlayers: 1},
 		{Radius: 3, MaxPlayers: MaxPlayers + 1},
+		{Radius: 3, MaxPlayers: 2, Upkeep: 256},
+		{Radius: 3, MaxPlayers: 2, FreeHexes: -1},
 	} {
 		if _, err := New(cfg, NewRuleset()); err == nil {
 			t.Errorf("New accepted %v", cfg)
@@ -211,7 +213,74 @@ func TestAddPlayerLimits(t *testing.T) {
 	}
 }
 
-func TestMapFillsUp(t *testing.T) {
+// A season must not turn newcomers away just because the land is taken.
+func TestJoiningACrowdedWorld(t *testing.T) {
+	w := newWorld(t, 8, MaxPlayers, "crowd")
+	for p := 0; p < 8; p++ {
+		join(t, w)
+	}
+	w.Resolve(Turn{Epoch: 40, Seed: []byte("s")})
+	// Every hex is claimed; player 1 holds the most.
+	for i := 0; i < w.NumTiles(); i++ {
+		if tile := w.Tile(i); tile.Owner == 0 && tile.Terrain != Mountain {
+			w.setUnits(i, Units{})
+			if i%2 == 0 {
+				w.setOwner(i, 1)
+			} else {
+				w.setOwner(i, 2+i%7)
+			}
+		}
+	}
+	largest := w.Player(1).Tiles
+	late := join(t, w)
+	if got := w.Player(late); got.Tiles != 1 || got.Gold != StartGold || got.Score != 0 {
+		t.Fatalf("the late player starts with %v", got)
+	}
+	if got := w.Player(1).Tiles; got != largest-1 {
+		t.Fatalf("the keep should come out of the largest realm: %d -> %d", largest, got)
+	}
+	checkTotals(t, w)
+}
+
+func TestEverySeatCanBeFilled(t *testing.T) {
+	w := newWorld(t, 8, MaxPlayers, "seats")
+	for p := 0; p < MaxPlayers; p++ {
+		join(t, w)
+	}
+	keeps := 0
+	for i := 0; i < w.NumTiles(); i++ {
+		if w.Tile(i).Building == Keep {
+			keeps++
+		}
+	}
+	if keeps != MaxPlayers {
+		t.Fatalf("%d keeps for %d players", keeps, MaxPlayers)
+	}
+	checkTotals(t, w)
+	if _, err := w.AddPlayer(basic); err == nil {
+		t.Fatal("more players than seats")
+	}
+}
+
+func TestGuardedHexesAreTakenLast(t *testing.T) {
+	w := newWorld(t, 2, 4, "last")
+	// Garrison every hex: only the last resort is left.
+	for i := 0; i < w.NumTiles(); i++ {
+		if w.Tile(i).Terrain != Mountain {
+			w.setUnits(i, Units{1, 1, 1})
+		}
+	}
+	p := join(t, w)
+	for i := 0; i < w.NumTiles(); i++ {
+		tile := w.Tile(i)
+		if tile.Building == Keep && (tile.Owner != p || tile.Units != (Units{10, 5, 5}) || tile.Terrain == Crown) {
+			t.Fatalf("keep = %v", tile)
+		}
+	}
+	checkTotals(t, w)
+}
+
+func TestNoRoomOnlyWhenKeepsCoverTheMap(t *testing.T) {
 	w := newWorld(t, 2, 60, "full")
 	n := 0
 	for {
@@ -220,11 +289,14 @@ func TestMapFillsUp(t *testing.T) {
 		}
 		n++
 	}
-	if n < 2 || n > 6 {
-		t.Fatalf("a radius 2 map held %d keeps", n)
+	free := 0
+	for i := 0; i < w.NumTiles(); i++ {
+		if tile := w.Tile(i); tile.Terrain != Mountain && tile.Terrain != Crown && tile.Building != Keep {
+			free++
+		}
 	}
-	if w.NumPlayers() != n {
-		t.Fatal("a refused player was counted")
+	if free != 0 || w.NumPlayers() != n {
+		t.Fatalf("refused with %d hexes free, %d players", free, n)
 	}
 }
 
@@ -263,5 +335,31 @@ func TestLeader(t *testing.T) {
 	w.Resolve(Turn{Epoch: 10, Seed: []byte("s")})
 	if w.Leader() != b || w.Player(b).Score <= w.Player(a).Score {
 		t.Fatalf("leader = %d, want %d", w.Leader(), b)
+	}
+}
+
+// The two ways of finding the distance to the nearest keep must agree.
+func TestKeepDistanceMethodsAgree(t *testing.T) {
+	w := newWorld(t, 8, MaxPlayers, "gaps")
+	var keeps []int
+	for p := 0; p < 30; p++ {
+		join(t, w)
+		keeps = keeps[:0]
+		for i := 0; i < w.NumTiles(); i++ {
+			if w.Tile(i).Building == Keep {
+				keeps = append(keeps, i)
+			}
+		}
+		a, b := make([]byte, w.NumTiles()), make([]byte, w.NumTiles())
+		for i := range a {
+			a[i], b[i] = 16, 16
+		}
+		w.measure(a, keeps)
+		w.flood(b, append([]int{}, keeps...))
+		for i := range a {
+			if a[i] != b[i] {
+				t.Fatalf("%d keeps: hex %d is %d away measured, %d flooded", len(keeps), i, a[i], b[i])
+			}
+		}
 	}
 }
