@@ -1,0 +1,72 @@
+# Hexhold: working agreement and handoff
+
+Gnome Tavern hackathon entry (Gno.land, DoraHacks). Hard deadline **2026-12-18 01:00 UTC**. Submit on the evening of Dec 17 (UTC+7).
+
+## How we work
+- You are the builder. The user is the reviewer, works solo, and is not a strong English speaker: write short, simple reports.
+- Work in phases. At the end of each phase STOP, report (done, live, broken) and wait for an OK. Report daily progress against the feature list.
+- The user holds all keys. Print exact gnokey/deploy commands for the user to run. Never ask for a mnemonic or private key, never read `~/.gno`, never commit secrets.
+- Clean, idiomatic code. No filler or generated-looking boilerplate. Original work only.
+- If something in this spec is wrong or not feasible on Gno, say so before building.
+- Deploy to testnet at least once a day from the first realm onward.
+
+## Hackathon rules
+- Judging: technical 40, user appeal 20, creativity 20, docs and demo 20.
+- Disqualifiers: no live testnet deployment, no public repo, no real Gno component, mockups only, copied or mass-generated code.
+- The name must not start with "Gno" or imply official branding. The repo is private for now and must be public before submission.
+- Demo video: screen recording with English captions, no voice.
+
+## Concept
+A free-to-play territory strategy world on a hex map shared by all players. Season = 7 days (see open items). Epoch = configurable, default about 15 minutes, much shorter in quick mode. Players claim tiles, build, recruit and send armies. A deterministic engine resolves combat. No GNOT stakes or escrow.
+
+## Features, in build order (cut from the bottom only with the user's approval)
+1. Engine (`p/`): deterministic world and combat rules, no global state, importable by any realm, exhaustive tests, Verify/Recompute.
+2. Commit-reveal orders: one tx per epoch reveals the previous and commits the next. No reveal = orders void plus penalty. Docs say honestly that chain state is public, fog of war is UI only, and only pending orders are hidden.
+3. Gas safety: never resolve the whole map in one tx. Per-battle or paginated crank callable by anyone. Measure and report gas.
+4. Replays: every epoch and battle has an ID; gnoweb shows steps with state diffs; shareable link.
+5. Quick mode (critical): small arena against house bots, instant response, same engine and replay. A judge sees a battle result within 2 minutes of landing.
+6. Live world: Node/TS keeper cranks 24/7 plus house-bot players; history exists before judging. Keeper key only in local env.
+7. 3D client: Vite, TypeScript, three.js, low-poly hex map, replay animation, Adena, direct RPC reads (no backend DB), 2D fallback without WebGL, landing page auto-plays a real on-chain replay.
+8. gnoweb: everything viewable and playable through Render (SVG/markdown map, tx links).
+9. Diplomacy: in-realm non-aggression treaties; breaking one flags the breaker publicly.
+10. Seasons: end snapshot, soulbound badge for the winner, next map seeded from the hash of the final state.
+11. Plugin market: external realms register unit/building types within a balance budget formula; over-budget is rejected. One example plugin. Fee share only if time remains.
+12. AI agents: one open-source sample bot using gnomcp (mcp.gno.dev) and a separate agent leaderboard.
+
+## Phases and schedule (UTC+7)
+- P0 research: done Dec 7.
+- P1 engine and tests, first Onyx deploy of the engine: Dec 8.
+- P2 world realm (commit-reveal, crank, replays, Render), deploy: Dec 9.
+- P3 quick mode, keeper, house bots, world live: Dec 10. Keeper hosting is decided by Dec 10.
+- P4 3D client, Adena, Vercel: Dec 11-12.
+- P5 diplomacy, seasons, plugins, AI bot: Dec 13-14. Final world deploy Dec 14.
+- **Feature freeze: Dec 14 end of day.** Unfinished items go to a README Roadmap.
+- P6 bugs, README (architecture diagram, realm paths, how to play, limitations), 2-minute demo storyboard, DoraHacks description, self-review: Dec 15-17.
+
+## Architecture (proposed in P0)
+- `gno/p/<ns>/hexhold/engine`: axial hex, map from seed, orders, combat, Simulate/Recompute/Verify, packed byte state.
+- `gno/p/<ns>/hexhold/commit`: hash(epoch|player|orders|salt).
+- `gno/r/<ns>/hexhold/world`: seasons, commits, paginated crank, replays, diplomacy, plugin registry, badges, Render and JSON API.
+- `gno/r/<ns>/hexhold/arena`: quick mode.
+- `gno/r/<ns>/hexhold/plugins/<name>`: example plugin.
+- Replays are recomputed from stored inputs, not stored. Resources accrue lazily. The client animates the chain's event log and never re-simulates.
+
+## Open items (proposed in P0, not yet confirmed by the user: ask before relying on them)
+1. Keep one tx per epoch, accepting that results arrive one epoch late.
+2. Judges play without a wallet through the engine's `Simulate` over `vm/qeval`; one tx makes the replay official.
+3. Season length configurable; 24-hour seasons on the hackathon world (7-day seasons do not fit before judging).
+4. Plugins are data only (stat blocks); plugin code never runs during resolution.
+
+## Chain facts (checked 2026-12-07, re-check if something disagrees)
+- Onyx testnet: chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`, gnoweb `https://onyx.testnets.gno.land`, faucet `https://faucet.gno.land` (choose Onyx; amount per request unknown).
+- Gno v1.8.1 (Onyx runs v1.8.1-rc.1, same code).
+- Gas price 1 ugnot per 1000 gas, block max gas 3B, block time about 3.5 s.
+- Storage deposit 100 ugnot per byte: keep state compact.
+- Onyx code submission policy is `inert`: addpkg parks a package until an approver enables it (poll `vm/qpkgmeta_json`). Packages are immutable, so each redeploy needs a new path. Leave test files out of uploads to save gas.
+- A new Adena account needs one outgoing tx before fee estimation works. Adena's default fee is below the Onyx minimum, so the client sets gas and fee.
+
+## Toolchain
+Dev happens in a GitHub Codespace (WSL does not work on the user's PC; do not try to fix it). `bash .devcontainer/verify.sh` checks the tools. `GNOHOME` is `~/.gno`.
+
+## Reference projects in this hackathon
+github.com/AlgofootPrint/Kifora, github.com/ariefdarmawant/torchbeat, github.com/0xNana/Altair. Learn from them; never copy their code.

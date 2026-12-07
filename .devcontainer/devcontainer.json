@@ -1,0 +1,27 @@
+{
+  "name": "hexhold",
+  "build": { "dockerfile": "Dockerfile" },
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": { "version": "22", "pnpmVersion": "10" },
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  },
+  "remoteUser": "vscode",
+  // Both folders live outside the repository, so keys and logins cannot be
+  // committed. The volumes keep them when the container is rebuilt.
+  "mounts": [
+    "source=hexhold-gnohome,target=/home/vscode/.gno,type=volume",
+    "source=hexhold-claude,target=/home/vscode/.claude,type=volume"
+  ],
+  "containerEnv": {
+    "GNOHOME": "/home/vscode/.gno",
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.claude"
+  },
+  "postCreateCommand": "sudo chown -R vscode:vscode /home/vscode/.gno /home/vscode/.claude && chmod 700 /home/vscode/.gno",
+  "forwardPorts": [8888, 26657, 5173],
+  "portsAttributes": {
+    "8888": { "label": "gnoweb (gnodev)" },
+    "26657": { "label": "gnodev RPC" },
+    "5173": { "label": "web client" }
+  }
+}

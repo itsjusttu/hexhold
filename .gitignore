@@ -1,0 +1,16 @@
+# Keys and secrets. Keys belong in ~/.gno, outside this repository.
+.gno/
+.gnokeys/
+keys.db/
+*.key
+*.pem
+*mnemonic*
+.env
+.env.*
+!.env.example
+
+# Build output
+node_modules/
+dist/
+.vercel/
+*.log
