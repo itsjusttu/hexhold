@@ -23,7 +23,7 @@ func main() {
 }
 
 // Gas:
-// 5931534589
+// 5931676560
 
 // Output:
 // 64 players

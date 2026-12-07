@@ -58,6 +58,7 @@ func TestNewRejectsBadConfig(t *testing.T) {
 		{Radius: 3, MaxPlayers: MaxPlayers + 1},
 		{Radius: 3, MaxPlayers: 2, Upkeep: 256},
 		{Radius: 3, MaxPlayers: 2, FreeHexes: -1},
+		{Radius: 3, MaxPlayers: 2, Shield: 256},
 	} {
 		if _, err := New(cfg, NewRuleset()); err == nil {
 			t.Errorf("New accepted %v", cfg)

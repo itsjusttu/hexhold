@@ -21,6 +21,7 @@ type Turn struct {
 // Stages of a resolution.
 const (
 	stageForfeits = iota
+	stageShields
 	stageOrders
 	stageClashes
 	stageArrivals
@@ -91,8 +92,8 @@ func (w *World) Begin(t Turn) (*Resolution, error) {
 }
 
 // Step does up to limit units of work and returns the events they produced.
-// One unit is one player's forfeit or orders, one clash, or one destination
-// hex.
+// One unit is one player's forfeit, lost shield or orders, one clash, or one
+// destination hex.
 func (w *World) Step(r *Resolution, limit int) []Event {
 	if r.stage == stageDone {
 		return nil // an old resolution must not unlock a newer one
@@ -107,6 +108,18 @@ func (w *World) Step(r *Resolution, limit int) []Event {
 			}
 			events = append(events, w.forfeit(r.turn.Forfeits[r.cursor]))
 			done++
+		case stageShields:
+			// Shields drop before anyone's orders run, so that the outcome does
+			// not depend on the order the players are listed in.
+			if r.cursor >= len(r.turn.Orders) {
+				r.next()
+				continue
+			}
+			if po := r.turn.Orders[r.cursor]; w.givesUpShield(po) {
+				w.endShield(po.Player)
+				events = append(events, Event{Kind: EvShieldEnded, Player: po.Player})
+				done++
+			}
 		case stageOrders:
 			if r.cursor >= len(r.turn.Orders) {
 				r.next()
@@ -170,6 +183,12 @@ func (w *World) hasWork(r *Resolution) bool {
 	switch r.stage {
 	case stageForfeits:
 		return r.cursor < len(r.turn.Forfeits)
+	case stageShields:
+		for i := r.cursor; i < len(r.turn.Orders); i++ {
+			if w.givesUpShield(r.turn.Orders[i]) {
+				return true
+			}
+		}
 	case stageOrders:
 		return r.cursor < len(r.turn.Orders)
 	case stageClashes:
@@ -192,6 +211,26 @@ func (w *World) forfeit(p int) Event {
 	lost := w.Player(p).Gold * ForfeitPercent / 100
 	w.spend(p, lost)
 	return Event{Kind: EvForfeit, Player: p, Gold: lost}
+}
+
+// givesUpShield reports whether a shielded player's orders include a march from
+// their own hex onto one that another player holds. The order counts even if it
+// then fails.
+func (w *World) givesUpShield(po PlayerOrders) bool {
+	if !w.shielded(po.Player) {
+		return false
+	}
+	n := w.NumTiles()
+	for _, o := range po.Orders {
+		if o.Kind != OrderMarch || o.Tile < 0 || o.Tile >= n || o.To < 0 || o.To >= n {
+			continue
+		}
+		owner := w.Tile(o.To).Owner
+		if owner != 0 && owner != po.Player && w.Tile(o.Tile).Owner == po.Player && w.adjacent(o.Tile, o.To) {
+			return true
+		}
+	}
+	return false
 }
 
 // runOrders applies one player's builds, recruits and departures in the order
@@ -263,6 +302,9 @@ func (w *World) runOrder(r *Resolution, p int, o Order) (Event, string) {
 		}
 		if w.Tile(o.To).Terrain == Mountain {
 			return Event{}, "mountains cannot be crossed"
+		}
+		if w.protected(o.To) && w.Tile(o.To).Owner != p {
+			return Event{}, "the keep is under a newcomer shield"
 		}
 		for c := 0; c < NumClasses; c++ {
 			if o.Units[c] < 0 || o.Units[c] > t.Units[c] {

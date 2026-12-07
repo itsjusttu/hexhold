@@ -105,7 +105,9 @@ func (w *World) clearOfMountains(orbit [NumDirs]int) bool {
 }
 
 // AddPlayer brings a new player into the world with the given unit types (one
-// per class) and returns the player's number.
+// per class) and returns the player's number. Income and the newcomer shield
+// count from the world's epoch, so a host should bring the world up to date
+// before adding a player.
 func (w *World) AddPlayer(loadout [NumClasses]int) (int, error) {
 	if w.busy {
 		return 0, errResolving
@@ -165,6 +167,9 @@ func (w *World) found(p, home int) {
 	w.setOwner(home, p)
 	w.setBuilding(home, Keep)
 	w.setUnits(home, Units{10, 5, 5})
+	if shield := int(w.data[offShield]); shield > 0 {
+		w.put32(w.playerOff(p)+offUntil, w.Epoch()+shield)
+	}
 	for d := 0; d < NumDirs; d++ {
 		n := w.Neighbor(home, d)
 		if n < 0 {

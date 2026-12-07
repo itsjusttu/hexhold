@@ -32,6 +32,9 @@
 // pay them. A host can charge upkeep on large realms (see Config), which slows
 // a leader down without taking anything away from small players.
 //
+// A host can also shield newcomers (see Config): for a few epochs nobody can
+// march on a new keep, unless its owner attacks another player first.
+//
 // A player can join at any point of a game while there is a free seat. On a
 // crowded map the new keep takes a hex from the largest realm. The only time a
 // join is refused for timing is while an epoch is partly resolved.

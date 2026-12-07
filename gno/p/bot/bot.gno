@@ -100,6 +100,12 @@ func (p *plan) foreign(i int) bool {
 	return p.tiles[i].Owner != p.me && p.tiles[i].Terrain != engine.Mountain
 }
 
+// shielded reports whether hex i is a keep that cannot be marched on yet.
+func (p *plan) shielded(i int) bool {
+	t := p.tiles[i]
+	return t.Building == engine.Keep && t.Owner != p.me && p.w.Player(t.Owner).Shield > 0
+}
+
 func (p *plan) full() bool { return len(p.orders) >= engine.MaxOrders }
 
 // recruit spends the gold on the class that best answers the enemy's army.
@@ -213,7 +219,7 @@ func (p *plan) strike() {
 		best, bestValue := -1, 0
 		for d := 0; d < engine.NumDirs; d++ {
 			to := p.w.Neighbor(from, d)
-			if to < 0 || !p.foreign(to) || p.claimed[to] || p.tiles[to].Units.Total() == 0 {
+			if to < 0 || !p.foreign(to) || p.claimed[to] || p.shielded(to) || p.tiles[to].Units.Total() == 0 {
 				continue
 			}
 			t := p.tiles[to]
@@ -241,7 +247,7 @@ func (p *plan) expand() {
 	for _, from := range p.mine {
 		for d := 0; d < engine.NumDirs && !p.full(); d++ {
 			to := p.w.Neighbor(from, d)
-			if to < 0 || !p.foreign(to) || p.claimed[to] || p.tiles[to].Units.Total() > 0 {
+			if to < 0 || !p.foreign(to) || p.claimed[to] || p.shielded(to) || p.tiles[to].Units.Total() > 0 {
 				continue
 			}
 			army := p.spare(from)

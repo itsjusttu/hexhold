@@ -44,7 +44,10 @@ func randomTurn(w *World, epoch int, seed string) Turn {
 }
 
 func startGame(t *testing.T, seed string, players int) *World {
-	w := newWorld(t, 4, 8, seed)
+	w, err := New(Config{Radius: 4, MaxPlayers: 8, Seed: []byte(seed), FreeHexes: 12, Upkeep: 32, Shield: 4}, NewRuleset())
+	if err != nil {
+		t.Fatal(err.Error())
+	}
 	for p := 0; p < players; p++ {
 		join(t, w)
 	}
@@ -201,7 +204,7 @@ func TestGoldenGame(t *testing.T) {
 			t.Fatal(err.Error())
 		}
 	}
-	const want = "d55f6412cef2a6bafa22e466a9e57c1adec10ce1c807eb29a3e3bdf625a9be82"
+	const want = "48c47ed9c73b72e8ab67b1e3355ae4719423386eb702d6ad73a49f58f461aeb4"
 	if got := w.Hash(); got != want {
 		t.Fatalf("hash = %s", got)
 	}

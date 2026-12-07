@@ -7,7 +7,11 @@ import (
 )
 
 func game(t *testing.T, players int) *engine.World {
-	w, err := engine.New(engine.Config{Radius: 4, MaxPlayers: players, Seed: []byte("bots")}, engine.NewRuleset())
+	return configured(t, players, engine.Config{Radius: 4, MaxPlayers: players, Seed: []byte("bots")})
+}
+
+func configured(t *testing.T, players int, cfg engine.Config) *engine.World {
+	w, err := engine.New(cfg, engine.NewRuleset())
 	if err != nil {
 		t.Fatal(err.Error())
 	}
@@ -63,6 +67,40 @@ func TestBotsPlayLegally(t *testing.T) {
 	}
 	if battles == 0 {
 		t.Fatal("the bots never fought")
+	}
+}
+
+// Newcomers join a map the bots have already filled, and stay idle. Their keeps
+// are shielded, so the veterans must not march on them.
+func TestBotsLeaveShieldedKeepsAlone(t *testing.T) {
+	const veterans = 4
+	w := configured(t, veterans, engine.Config{Radius: 3, MaxPlayers: 8, Seed: []byte("bots"), Shield: 200})
+	for epoch := 1; epoch <= 25; epoch++ {
+		w.Resolve(turn(w))
+	}
+	for w.NumPlayers() < 8 {
+		if _, err := w.AddPlayer([engine.NumClasses]int{0, 1, 2}); err != nil {
+			t.Fatal(err.Error())
+		}
+	}
+	for epoch := 26; epoch <= 60; epoch++ {
+		next := turn(w)
+		var orders []engine.PlayerOrders
+		for _, po := range next.Orders {
+			if po.Player <= veterans {
+				orders = append(orders, po)
+			}
+		}
+		next.Orders = orders
+		events, err := w.Resolve(next)
+		if err != nil {
+			t.Fatal(err.Error())
+		}
+		for _, e := range events {
+			if e.Kind == engine.EvRejected && e.Reason == "the keep is under a newcomer shield" {
+				t.Fatalf("epoch %d: player %d marched on a shielded keep", epoch, e.Player)
+			}
+		}
 	}
 }
 

@@ -8,16 +8,16 @@ import (
 
 // Byte layout of a World, big endian:
 //
-//	header   18 bytes: version, radius, maxPlayers, numPlayers, epoch(4), mapSeed(8), freeHexes, upkeep
-//	players  maxPlayers x 21 bytes: gold(4) score(4) since(4) income(2) points(2) tiles(2) loadout(3)
+//	header   19 bytes: version, radius, maxPlayers, numPlayers, epoch(4), mapSeed(8), freeHexes, upkeep, shield
+//	players  maxPlayers x 25 bytes: gold(4) score(4) since(4) income(2) points(2) tiles(2) loadout(3) shieldUntil(4)
 //	hexes    TileCount(radius) x 9 bytes: terrain, owner, building, spears(2) riders(2) archers(2)
 //
 // The size depends only on the radius and the player limit, so a realm that
 // stores a world locks its storage deposit once and not on every epoch.
 const (
 	version    = 1
-	headerSize = 18
-	playerSize = 21
+	headerSize = 19
+	playerSize = 25
 	tileSize   = 9
 
 	offRadius     = 1
@@ -28,6 +28,7 @@ const (
 	endSeed       = 16
 	offFreeHexes  = 16
 	offUpkeep     = 17
+	offShield     = 18
 
 	offGold    = 0
 	offScore   = 4
@@ -36,6 +37,7 @@ const (
 	offPoints  = 14
 	offTiles   = 16
 	offLoadout = 18
+	offUntil   = 21 // last epoch of the newcomer shield, 0 for none
 
 	offTerrain  = 0
 	offOwner    = 1
@@ -55,6 +57,12 @@ type Config struct {
 	// Upkeep 0 turns the rule off.
 	FreeHexes int
 	Upkeep    int
+
+	// Shield protects newcomers: for this many epochs after a player joins or
+	// respawns, nobody can march on their keep. The protection ends early, for
+	// good, as soon as the newcomer orders a march on a hex that another player
+	// holds. Fighting neutral guards does not end it. 0 turns the rule off.
+	Shield int
 }
 
 // World is a running game. Players are numbered from 1; owner 0 is neutral.
@@ -112,6 +120,7 @@ type Player struct {
 	Upkeep  int // gold per epoch spent on holding a large realm
 	Points  int // score per epoch
 	Tiles   int
+	Shield  int             // coming epochs in which the keep is still protected
 	Loadout [NumClasses]int // unit type id for each class
 }
 
@@ -126,6 +135,9 @@ func New(cfg Config, rules *Ruleset) (*World, error) {
 	if cfg.FreeHexes < 0 || cfg.FreeHexes > 255 || cfg.Upkeep < 0 || cfg.Upkeep > 255 {
 		return nil, errors.New("engine: upkeep settings must be 0 to 255")
 	}
+	if cfg.Shield < 0 || cfg.Shield > 255 {
+		return nil, errors.New("engine: the shield must be 0 to 255 epochs")
+	}
 	data := make([]byte, size(cfg.Radius, cfg.MaxPlayers))
 	data[0] = version
 	data[offRadius] = byte(cfg.Radius)
@@ -134,6 +146,7 @@ func New(cfg Config, rules *Ruleset) (*World, error) {
 	copy(data[offSeed:endSeed], sum[:8])
 	data[offFreeHexes] = byte(cfg.FreeHexes)
 	data[offUpkeep] = byte(cfg.Upkeep)
+	data[offShield] = byte(cfg.Shield)
 
 	w := open(data, rules)
 	w.generate()
@@ -251,7 +264,8 @@ func (w *World) adjacent(a, b int) bool {
 // Player returns player p, from 1 to NumPlayers.
 func (w *World) Player(p int) Player {
 	o := w.playerOff(p)
-	elapsed := w.Epoch() - w.get32(o+offSince)
+	epoch := w.Epoch()
+	elapsed := epoch - w.get32(o+offSince)
 	out := Player{
 		Income: w.get16(o + offIncome),
 		Points: w.get16(o + offPoints),
@@ -263,8 +277,26 @@ func (w *World) Player(p int) Player {
 	for c := 0; c < NumClasses; c++ {
 		out.Loadout[c] = int(w.data[o+offLoadout+c])
 	}
+	if left := w.get32(o+offUntil) - epoch; left > 0 {
+		out.Shield = left
+	}
 	return out
 }
+
+// shielded reports whether player p is protected in the epoch the world is at:
+// while a turn resolves, that turn's epoch.
+func (w *World) shielded(p int) bool {
+	until := w.get32(w.playerOff(p) + offUntil)
+	return until > 0 && w.Epoch() <= until
+}
+
+// protected reports whether hex i is the keep of a shielded player.
+func (w *World) protected(i int) bool {
+	o := w.tileOff(i)
+	return w.data[o+offBuilding] == Keep && w.shielded(int(w.data[o+offOwner]))
+}
+
+func (w *World) endShield(p int) { w.put32(w.playerOff(p)+offUntil, 0) }
 
 // Leader returns the player with the highest score, breaking ties by hexes
 // held and then by seniority. It returns 0 if there are no players.

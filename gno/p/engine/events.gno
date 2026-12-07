@@ -2,15 +2,16 @@ package engine
 
 // Event kinds, in the order a turn produces them.
 const (
-	EvForfeit    = iota // Player lost Gold for not revealing
-	EvRejected          // Player's order number Order was skipped; Reason says why
-	EvRecruited         // Units joined Tile
-	EvBuilt             // Building went up on Tile
-	EvDeparted          // Units left From for Tile
-	EvClash             // two armies met between From and Tile; see Sides
-	EvReinforced        // Units of Player arrived at their own Tile
-	EvBattle            // a fight for Tile; see Sides
-	EvCaptured          // Tile went from Prev to Player
+	EvForfeit     = iota // Player lost Gold for not revealing
+	EvShieldEnded        // Player attacked and gave up the newcomer shield
+	EvRejected           // Player's order number Order was skipped; Reason says why
+	EvRecruited          // Units joined Tile
+	EvBuilt              // Building went up on Tile
+	EvDeparted           // Units left From for Tile
+	EvClash              // two armies met between From and Tile; see Sides
+	EvReinforced         // Units of Player arrived at their own Tile
+	EvBattle             // a fight for Tile; see Sides
+	EvCaptured           // Tile went from Prev to Player
 )
 
 // Side is one participant of a fight.

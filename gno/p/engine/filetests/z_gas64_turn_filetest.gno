@@ -65,7 +65,7 @@ func main() {
 }
 
 // Gas:
-// 6191992453
+// 6199540064
 
 // Output:
 // 11 steps of 32, 59 battles, 0 clashes
