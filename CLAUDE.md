@@ -84,5 +84,7 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 ## Toolchain
 The user's Codespace holds the keys and runs deploys (WSL does not work on the user's PC; do not try to fix it). A builder session on the Windows PC can use a portable Go and gno v1.8.1 built in a temp folder; CI (`.github/workflows/test.yml`) is the Linux check. `bash .devcontainer/verify.sh` checks the tools. `GNOHOME` is `~/.gno`.
 
+Run tests with `bash scripts/test.sh`: it tests one package per process, because the pinned gas filetests change if another package has already loaded the engine. They also change with any edit to engine sources, comments included: re-pin with `gno test -update-golden-tests .` inside the package.
+
 ## Reference projects in this hackathon
 github.com/AlgofootPrint/Kifora, github.com/ariefdarmawant/torchbeat, github.com/0xNana/Altair. Learn from them; never copy their code.
