@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	webPath    = "/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2"
+	webPath    = "/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v3"
 	enginePath = "/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
@@ -30,6 +30,10 @@ func Render(path string) string {
 	}
 	parts := strings.Split(route, "/")
 	s := current
+	if s == nil {
+		return "# Hexhold season world\n\nThe first season starts with the first crank, in a minute or two. " +
+			"Meanwhile, try the quick arena: same engine, no waiting.\n"
+	}
 	switch {
 	case route == "":
 		return home(s)

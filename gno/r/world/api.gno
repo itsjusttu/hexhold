@@ -14,6 +14,9 @@ import (
 // Status describes the season and its players.
 func Status() string {
 	s := current
+	if s == nil {
+		return `{"season":0,"starting":true,"players":[]}`
+	}
 	var b strings.Builder
 	b.WriteString(`{"season":` + strconv.Itoa(s.number) + `,"scope":` + strconv.Quote(s.scope) +
 		`,"start":` + strconv.FormatInt(s.start, 10) + `,"epochSeconds":` + strconv.FormatInt(s.length, 10) +
@@ -37,12 +40,15 @@ func Status() string {
 
 // State is the world's packed bytes in hex; the layout is documented in the
 // engine (world.gno).
-func State() string { return hex.EncodeToString(current.world.Bytes()) }
+func State() string { return hex.EncodeToString(live().world.Bytes()) }
 
 // Replay recomputes turn t and returns the world before it, its inputs, and
 // every event in order.
 func Replay(t int) string {
 	s := current
+	if s == nil {
+		return `{"error":"no season has started yet"}`
+	}
 	i := s.find(t)
 	if i < 0 || s.log[i].hash == "" {
 		return `{"error":"turn not resolved"}`

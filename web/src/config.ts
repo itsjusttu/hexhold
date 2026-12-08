@@ -9,7 +9,7 @@ export const config = {
   chainId: env.VITE_CHAIN_ID ?? "onyx-1",
   chainName: env.VITE_CHAIN_NAME ?? "Onyx testnet",
   gnoweb: env.VITE_GNOWEB ?? "https://onyx.testnets.gno.land",
-  world: env.VITE_WORLD ?? `gno.land/r/${owner}/hexhold/world/v2`,
+  world: env.VITE_WORLD ?? `gno.land/r/${owner}/hexhold/world/v3`,
   arena: env.VITE_ARENA ?? `gno.land/r/${owner}/hexhold/arena/v1`,
   faucet: "https://faucet.gno.land",
 };

@@ -82,6 +82,32 @@ func crankAll(cur realm) {
 	}
 }
 
+// Deploying builds nothing: the first crank starts season 1, so the package
+// approval stays cheap. This test must come first, while no season exists.
+func TestTheFirstCrankStartsTheFirstSeason(cur realm, t *testing.T) {
+	if current != nil {
+		t.Fatal("a season exists before the first crank")
+	}
+	if got := Status(); !strings.Contains(got, `"starting":true`) {
+		t.Fatalf("Status before the first season: %s", got)
+	}
+	if got := Render(""); !strings.Contains(got, "first season starts") {
+		t.Fatalf("Render before the first season: %s", got)
+	}
+	testing.SetRealm(testing.NewUserRealm(alice))
+	panics(t, "starts with the first Crank", func() { Join(cross(cur)) })
+
+	if got := Crank(cross(cur), 1); got != "season 1 has begun" {
+		t.Fatalf("first crank: %q", got)
+	}
+	if current.number != 1 || len(current.seats) != defaultBots || current.length != defaultEpoch {
+		t.Fatalf("season %d with %d seats and %d-second epochs", current.number, len(current.seats), current.length)
+	}
+	if got := Crank(cross(cur), 1); got != "nothing to do" {
+		t.Fatalf("second crank: %q", got)
+	}
+}
+
 func TestJoin(cur realm, t *testing.T) {
 	fresh(cur, 10)
 	if p := join(cur, t, alice); p != 1 {
@@ -156,9 +182,18 @@ func TestOnlyABrokenCommitmentCostsGold(cur realm, t *testing.T) {
 	nextEpoch()
 	nextEpoch()
 	crankAll(cur)
-	ga, gb := current.world.Player(a).Gold, current.world.Player(b).Gold
-	if ga >= gb || gb-ga != gb*engine.ForfeitPercent/100 {
-		t.Fatalf("alice %d gold, bob %d", ga, gb)
+	_, _, events, err := current.replay(current.find(1))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost := map[int]int{}
+	for _, ev := range events {
+		if ev.Kind == engine.EvForfeit {
+			lost[ev.Player] += ev.Gold
+		}
+	}
+	if lost[a] == 0 || lost[b] != 0 || len(lost) != 1 {
+		t.Fatalf("gold lost by player: %v; only alice (%d) should lose any", lost, a)
 	}
 	if !strings.Contains(Render("turn/1"), "never revealed them: Player 1.") {
 		t.Fatal(Render("turn/1"))

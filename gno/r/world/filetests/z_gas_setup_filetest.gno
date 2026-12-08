@@ -13,12 +13,13 @@ import (
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v1"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
-	world "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2"
+	world "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v3"
 )
 
 const people = 24 // and the 8 house bots of a new world: every seat is taken
 
 func init(cur realm) {
+	world.Crank(cross(cur), 1) // the first crank starts season 1
 	var seats []int
 	for i := 1; i <= people; i++ {
 		testing.SetRealm(testing.NewUserRealm(person(i)))
@@ -55,7 +56,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 1417370390
+// 1584322998
 
 // Output:
 // ready

@@ -29,6 +29,7 @@ export interface WorldStatus {
   open: number; // the epoch open for orders
   resolved: number;
   resolving: boolean;
+  starting?: boolean; // no season yet: the first Crank starts one
   shield: number;
   players: WorldPlayer[];
 }

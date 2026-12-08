@@ -71,6 +71,7 @@ export async function landingPage(root: HTMLElement): Promise<() => void> {
 
   async function playWorld(): Promise<boolean> {
     const s = await world.status();
+    if (s.starting) return false;
     showStatus(s);
     const names = (p: number) => s.players[p - 1]?.name ?? (p === 0 ? "Neutral guards" : `Player ${p}`);
     host.setNames(names);
@@ -124,14 +125,15 @@ export async function landingPage(root: HTMLElement): Promise<() => void> {
 
   void (async () => {
     try {
-      await playWorld();
+      if (await playWorld()) return;
+      replace(live, `The first season world starts in a minute or two; meanwhile, a quick battle.`);
     } catch {
       replace(live, `The season world is not reachable right now; showing a quick battle instead.`);
-      try {
-        await playArena();
-      } catch (err) {
-        if (alive) replace(caption, `Could not reach ${config.chainName}: ${(err as Error).message}`);
-      }
+    }
+    try {
+      await playArena();
+    } catch (err) {
+      if (alive) replace(caption, `Could not reach ${config.chainName}: ${(err as Error).message}`);
     }
   })();
 

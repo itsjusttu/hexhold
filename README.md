@@ -33,14 +33,14 @@ For scale, an Onyx block holds 3,000M gas; gno's default limit for a free query 
 
 ## The season world
 
-[`gno/r/world`](gno/r/world) (`world/v2`) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
+[`gno/r/world`](gno/r/world) (`world/v3`) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
 
 - **Hidden orders.** Orders for turn *k* are sealed as a hash during epoch *k* and revealed during epoch *k+1*. One `Play` call does both: it reveals the last turn and seals the next. Sealed orders that are never revealed cost 25% of the player's gold; a player who sends nothing just sits the turn out.
 - **House bots.** Eight of the seats start each season with a house bot, so the map is never empty. A bot plays in the open: its orders are computed inside `Crank` and stored with the turn like everyone else's. It decides one turn ahead, from the same world a person sees while sealing orders for that turn.
 - **A seat for every newcomer.** When all 32 seats are taken, `Join` gives the newcomer the seat of the weakest house bot, or else of the person who has not played for 4 hours or more. That seat's land turns neutral and the newcomer starts fresh with a shielded keep. Only when 32 people are all active is the world full.
 - **Anyone resolves turns.** Once a turn's reveal epoch is over, any account can call `Crank(limit)`. A turn is resolved a few units of work at a time if it is large, so no transaction ever has to process the whole map.
 - **Replays.** The realm stores each turn's inputs, not its results, plus a copy of the world whenever 8 log entries have piled up. `Render("turn/N")` loads the nearest copy, plays the log forward, resolves turn *N* again and checks the result against the hash recorded at the time. Every turn and every fight has its own page.
-- **Seasons.** When the last turn is resolved, the next crank archives the season (winner, final hash) and draws the next map from the hash of the final world. `NewSeason` is the only admin function; it can also end a season early.
+- **Seasons.** The realm deploys empty; the first `Crank` starts season 1 and seats the bots. (Onyx activates a new package in a transaction capped at 100M gas that also runs its `init`, so `init` stays light.) When the last turn is resolved, the next crank archives the season (winner, final hash) and draws the next map from the hash of the final world. `NewSeason` is the only admin function; it can also end a season early.
 - **gnoweb.** The map is an SVG drawn by `Render`. The order helper is a form: pick a hex, a unit and a count for each order, add a salt, and it shows your orders in words, seals them and fills in the `Play` call. It also gives a private link that fills in the reveal next epoch.
 - **JSON for clients.** `Status()`, `State()` (the packed world) and `Replay(turn)` answer free `vm/qeval` queries.
 
@@ -54,7 +54,8 @@ Measured as real transactions on a local node (gnodev), one person and the 8 hou
 
 | Transaction | Gas | Storage deposit |
 |---|---:|---:|
-| Deploy `world/v2` (season 1 starts, bots seated) | 245M | |
+| Deploy `world/v3` (empty) | 66M | 41 kB |
+| First `Crank` (season 1 starts, bots seated) | 189M | 16 kB |
 | `Join` | 41M | |
 | `Crank`, early turns | 110-250M | ~1.4 kB |
 | `Crank`, from turn 15 on, as bots grow | 310-336M | ~1.7 kB, ~5.4 kB when a world copy is taken |
@@ -66,7 +67,7 @@ The storage deposit of a season's log comes back to whoever sends the crank that
 ### Playing with gnokey
 
 ```sh
-W=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2
+W=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v3
 NET="-chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 -broadcast"
 
 gnokey maketx call -pkgpath $W -func Join -gas-wanted 80000000 -gas-fee 80000ugnot $NET mykey

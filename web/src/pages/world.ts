@@ -21,6 +21,9 @@ interface Sealed {
   revealed?: boolean;
 }
 
+// NotStarted means the realm is live but its first season has not begun.
+class NotStarted extends Error {}
+
 const sealedKey = (s: WorldStatus, who: string, turn: number) => `hexhold:sealed:${s.scope}:${who}:${turn}`;
 
 function readSealed(s: WorldStatus, who: string, turn: number): Sealed | undefined {
@@ -77,6 +80,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   async function refresh(): Promise<void> {
     lastRefresh = Date.now();
     status = await world.status();
+    if (status.starting) throw new NotStarted();
     current = decodeHex(await world.state());
     renderHead();
     renderStandings();
@@ -323,14 +327,21 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   } catch (err) {
     stopAccount();
     host.dispose();
-    if (!(err instanceof ChainError && err.missing)) throw err;
+    const starting = err instanceof NotStarted;
+    if (!starting && !(err instanceof ChainError && err.missing)) throw err;
     replace(
       root,
       h(
         "div.fatal",
-        h("h2", "The season world is not live yet"),
-        h("p.muted", `Its realm is waiting for activation on ${config.chainName}. Quick battles work now and use the same engine.`),
+        h("h2", starting ? "The first season starts soon" : "The season world is not live yet"),
+        h(
+          "p.muted",
+          starting
+            ? "The keeper starts season 1 within a minute or two. Quick battles work now and use the same engine."
+            : `Its realm is waiting for activation on ${config.chainName}. Quick battles work now and use the same engine.`,
+        ),
         h("a.button.primary", { href: "#/arena" }, "Play a quick battle"),
+        starting ? h("button", { onclick: () => location.reload() }, "Check again") : null,
       ),
     );
     return () => {};

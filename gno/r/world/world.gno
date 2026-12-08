@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2"
+	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v3"
 	admin   = address("g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj")
 
 	maxStep         = 128      // units of work in one Crank call
@@ -54,8 +54,16 @@ var (
 	past    []result
 )
 
-func init() {
-	current = newSeason(1, time.Now().Unix(), defaultEpoch, defaultTurns, defaultBots, []byte(pkgPath))
+// The first season starts with the first Crank, not at deployment: building
+// a season costs more gas than the testnet lets a package approval use, and
+// the approval runs init.
+
+// live returns the current season, or panics before the first one.
+func live() *season {
+	if current == nil {
+		panic("the first season has not started yet: it starts with the first Crank")
+	}
+	return current
 }
 
 // Join gives the caller a seat and a keep, and returns their player number. A
@@ -65,7 +73,7 @@ func init() {
 // or of the person who has not played for the longest time (at least
 // four hours). That seat's land turns neutral and the newcomer starts fresh.
 func Join(cur realm) int {
-	s := current
+	s := live()
 	caller := cur.Previous().Address()
 	open := s.epoch()
 	if open > s.turns {
@@ -110,7 +118,7 @@ func Join(cur realm) int {
 // committed for the turn before. If commitment is given, it is the caller's
 // hidden orders for this turn: see Commitment. Either part can be left empty.
 func Play(cur realm, turn int, commitment, orders, salt string) {
-	s := current
+	s := live()
 	p := s.seat(cur.Previous().Address())
 	if p == 0 {
 		panic("join the world first")
@@ -142,15 +150,19 @@ func Play(cur realm, turn int, commitment, orders, salt string) {
 // query, but orders sent to a query are seen by the node that answers it:
 // clients should compute the same hash themselves (see the commit package).
 func Commitment(turn, player int, orders, salt string) string {
-	return commit.Hash(current.scope, turn, player, orders, salt)
+	return commit.Hash(live().scope, turn, player, orders, salt)
 }
 
 // Crank resolves the next turn that is due, doing at most limit units of work.
 // Anyone can call it. It returns what it did; call again while it says there
-// is more to do.
+// is more to do. The first call starts the first season.
 func Crank(cur realm, limit int) string {
 	if limit < 1 || limit > maxStep {
 		panic("limit must be 1 to " + strconv.Itoa(maxStep))
+	}
+	if current == nil {
+		current = newSeason(1, time.Now().Unix(), defaultEpoch, defaultTurns, defaultBots, []byte(pkgPath))
+		return "season 1 has begun"
 	}
 	s := current
 	if s.pending == nil {
@@ -182,6 +194,10 @@ func NewSeason(cur realm, epochSeconds, turns, houseBots int) {
 	}
 	if epochSeconds < 10 || turns < 1 || turns > 10000 || houseBots < 0 || houseBots > maxHouseBots {
 		panic("bad season settings")
+	}
+	if current == nil {
+		current = newSeason(1, time.Now().Unix(), int64(epochSeconds), turns, houseBots, []byte(pkgPath))
+		return
 	}
 	s := current
 	s.length, s.turns, s.houseBots = int64(epochSeconds), turns, houseBots

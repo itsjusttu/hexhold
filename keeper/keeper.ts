@@ -20,7 +20,7 @@ const env = process.env;
 const config = {
   rpc: env.HEXHOLD_RPC ?? "https://rpc.onyx.testnets.gno.land:443",
   chainId: env.HEXHOLD_CHAIN_ID ?? "onyx-1",
-  world: env.HEXHOLD_WORLD ?? "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2",
+  world: env.HEXHOLD_WORLD ?? "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v3",
   key: env.KEEPER_KEY ?? "",
   password: env.KEEPER_PASSWORD, // only if the key has one; sent to gnokey on stdin
   gnokey: env.GNOKEY ?? "gnokey",
@@ -43,6 +43,7 @@ interface Status {
   open: number;
   resolved: number;
   resolving: boolean;
+  starting?: boolean; // no season yet: the first Crank starts one
 }
 
 // parseWatch reads "g1abc=100,g1def=20": addresses and the GNOT below which
@@ -118,11 +119,11 @@ async function checkBalances(all = false): Promise<boolean> {
   return low;
 }
 
-// due reports whether a Crank call would do anything: a turn whose reveal
-// epoch is over, a turn half resolved, or a season to roll over. A backup
-// keeper waits grace epochs longer.
+// due reports whether a Crank call would do anything: the first season to
+// start, a turn whose reveal epoch is over, a turn half resolved, or a season
+// to roll over. A backup keeper waits grace epochs longer.
 function due(s: Status): boolean {
-  if (s.resolving) return true;
+  if (s.starting || s.resolving) return true;
   if (s.resolved >= s.turns) return s.open >= s.turns + 2 + config.grace;
   return s.open >= s.resolved + 3 + config.grace;
 }
