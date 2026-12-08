@@ -215,51 +215,86 @@ export function figures(units: Units): [number, number, number] {
 }
 
 // formation lines the figures up in rows: spearmen in front, riders, then
-// archers at the back.
+// archers at the back. A horse takes the room of almost two people.
 function formation(counts: [number, number, number], color: THREE.Color): THREE.Group {
   const g = new THREE.Group();
+  const width = (c: number) => (c === 1 ? 0.23 : 0.13);
   const all = counts.flatMap((n, c) => Array<number>(n).fill(c));
-  const perRow = all.length <= 4 ? Math.max(1, all.length) : all.length <= 9 ? 3 : 4;
-  const rows = Math.max(1, Math.ceil(all.length / perRow));
-  const dx = 0.13;
+  const maxRow = all.length <= 4 ? 0.7 : 0.55;
+  const rows: number[][] = [];
+  for (const c of all) {
+    const row = rows[rows.length - 1];
+    if (row && row.reduce((w, f) => w + width(f), 0) + width(c) <= maxRow) row.push(c);
+    else rows.push([c]);
+  }
   const dz = 0.13;
-  all.forEach((c, k) => {
-    const row = Math.floor(k / perRow);
-    const inRow = Math.min(perRow, all.length - row * perRow);
-    const col = k - row * perRow;
-    const f = figure(c, color);
-    f.position.set((col - (inRow - 1) / 2) * dx + (row % 2) * 0.03, 0.05, (row - (rows - 1) / 2) * dz * -1);
-    g.add(f);
+  let widest = 0;
+  rows.forEach((row, r) => {
+    const rowWidth = row.reduce((w, f) => w + width(f), 0);
+    widest = Math.max(widest, rowWidth);
+    let x = -rowWidth / 2;
+    for (const c of row) {
+      const f = figure(c, color);
+      f.position.set(x + width(c) / 2 + (r % 2) * 0.03, 0.05, ((rows.length - 1) / 2 - r) * dz);
+      g.add(f);
+      x += width(c);
+    }
   });
-  const radius = Math.max(0.2, Math.hypot((perRow - 1) * dx, (rows - 1) * dz) / 2 + 0.11);
+  const radius = Math.max(0.2, Math.hypot(widest, (rows.length - 1) * dz) / 2 + 0.06);
   g.add(part(geo.cyl8, mat(color), [radius, 0.05, radius], [0, 0.025, 0]));
   return g;
 }
 
+// figure is one soldier, facing the camera. Each class has its own
+// silhouette, readable from across the map: spearmen are tall spears and
+// shields, riders are long horses with lances, archers carry a big bow.
 function figure(cls: number, color: THREE.Color): THREE.Group {
   const g = new THREE.Group();
-  const body = mat(color);
+  const team = mat(color);
   const skin = mat(palette.skin);
+  const steel = mat(0xcfd6dc, { metal: true });
+  const wood = mat(palette.wood);
+  const dark = mat(0x3b2f27);
+
   if (cls === 1) {
-    // A rider: horse, then person.
-    g.add(part(geo.box, mat(0x7b5236), [0.2, 0.09, 0.08], [0, 0.1, 0]));
-    g.add(part(geo.box, mat(0x7b5236), [0.06, 0.1, 0.06], [0.1, 0.17, 0]));
-    for (const x of [-0.07, 0.07]) for (const z of [-0.025, 0.025]) g.add(part(geo.box, mat(0x5d3d27), [0.025, 0.07, 0.025], [x, 0.035, z]));
-    g.add(part(geo.cone6, body, [0.05, 0.12, 0.05], [-0.01, 0.2, 0]));
-    g.add(part(geo.ball, skin, [0.035, 0.035, 0.035], [-0.01, 0.28, 0]));
+    const horse = mat(0x7b5236);
+    g.add(part(geo.box, horse, [0.2, 0.08, 0.075], [0, 0.12, 0]));
+    g.add(part(geo.box, horse, [0.05, 0.11, 0.05], [0.09, 0.18, 0], [0, 0, -0.5]));
+    g.add(part(geo.box, horse, [0.085, 0.04, 0.045], [0.13, 0.225, 0], [0, 0, -0.25]));
+    for (const x of [-0.075, 0.075]) for (const z of [-0.025, 0.025]) g.add(part(geo.box, dark, [0.022, 0.085, 0.022], [x, 0.042, z]));
+    g.add(part(geo.box, dark, [0.02, 0.08, 0.02], [-0.11, 0.12, 0], [0, 0, 0.5]));
+    g.add(part(geo.box, team, [0.1, 0.018, 0.088], [-0.005, 0.165, 0]));
+    g.add(part(geo.cone6, team, [0.045, 0.12, 0.045], [-0.01, 0.23, 0]));
+    g.add(part(geo.ball, skin, [0.032, 0.032, 0.032], [-0.01, 0.305, 0]));
+    g.add(part(geo.cone8, steel, [0.034, 0.045, 0.034], [-0.01, 0.34, 0]));
+    // A lance couched forward, with a pennant in the owner's colour.
+    g.add(part(geo.cyl6, wood, [0.006, 0.4, 0.006], [0.06, 0.3, 0.035], [0, 0, -0.45]));
+    g.add(part(geo.box, team, [0.05, 0.03, 0.004], [0.11, 0.44, 0.035], [0, 0, -0.45]));
     return g;
   }
-  g.add(part(geo.cone6, body, [0.06, 0.18, 0.06], [0, 0.09, 0]));
-  g.add(part(geo.ball, skin, [0.04, 0.04, 0.04], [0, 0.21, 0]));
+
+  g.add(part(geo.box, dark, [0.05, 0.06, 0.03], [0, 0.03, 0]));
+  g.add(part(geo.cone6, team, [0.055, 0.14, 0.055], [0, 0.125, 0]));
+  g.add(part(geo.ball, skin, [0.035, 0.035, 0.035], [0, 0.215, 0]));
+
   if (cls === 0) {
-    g.add(part(geo.cyl6, mat(palette.wood), [0.008, 0.34, 0.008], [0.06, 0.17, 0]));
-    g.add(part(geo.cone4, mat(0xcfd6dc, { metal: true }), [0.02, 0.05, 0.02], [0.06, 0.36, 0]));
-  } else {
-    const bow = new THREE.Mesh(geo.bow, mat(palette.wood));
-    bow.position.set(0.06, 0.14, 0);
-    bow.rotation.set(0, Math.PI / 2, Math.PI / 2);
-    g.add(bow);
+    g.add(part(geo.cone8, steel, [0.04, 0.05, 0.04], [0, 0.255, 0]));
+    // A round shield on the left arm, a long spear in the right hand.
+    g.add(part(geo.cyl8, team, [0.055, 0.012, 0.055], [-0.045, 0.12, 0.04], [Math.PI / 2, 0, 0]));
+    g.add(part(geo.ball, steel, [0.014, 0.014, 0.008], [-0.045, 0.12, 0.048]));
+    g.add(part(geo.cyl6, wood, [0.007, 0.42, 0.007], [0.05, 0.2, 0.01]));
+    g.add(part(geo.cone4, steel, [0.018, 0.055, 0.018], [0.05, 0.435, 0.01]));
+    return g;
   }
+
+  // An archer: a leather hood, a quiver on the back, a bow as tall as he is.
+  const leather = mat(0x6b4a2c);
+  g.add(part(geo.cone6, leather, [0.042, 0.075, 0.042], [0, 0.25, 0]));
+  g.add(part(geo.cyl6, leather, [0.018, 0.11, 0.018], [-0.035, 0.16, -0.03], [0.3, 0, 0.3]));
+  g.add(part(geo.box, mat(0xf4f1e8), [0.03, 0.02, 0.012], [-0.05, 0.22, -0.045], [0.3, 0, 0.3]));
+  const bow = part(geo.bow, wood, [1.25, 1.25, 1.25], [0.07, 0.15, 0.01], [0, Math.PI / 2, Math.PI / 2]);
+  g.add(bow);
+  g.add(part(geo.box, mat(0xe8e2d0), [0.003, 0.2, 0.003], [0.07, 0.15, 0.01]));
   return g;
 }
 
