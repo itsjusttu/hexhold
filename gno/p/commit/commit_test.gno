@@ -3,8 +3,6 @@ package commit
 import (
 	"strings"
 	"testing"
-
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
 )
 
 const scope = "test"
@@ -16,18 +14,9 @@ func commitTo(t *testing.T, r *Round, player int, orders, salt string) {
 }
 
 // Four players: one reveals orders, one reveals an empty set, one commits and
-// stays silent, one never sends anything. Only the third pays.
-func TestOnlyABrokenCommitmentIsPenalised(t *testing.T) {
-	w, err := engine.New(engine.Config{Radius: 6, MaxPlayers: 4, Seed: []byte("c")}, engine.NewRuleset())
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-	for p := 0; p < 4; p++ {
-		if _, err := w.AddPlayer([engine.NumClasses]int{0, 1, 2}); err != nil {
-			t.Fatal(err.Error())
-		}
-	}
-
+// stays silent, one never sends anything. Only the third is a forfeit; the
+// world realm's tests check what that costs.
+func TestOnlyABrokenCommitmentIsAForfeit(t *testing.T) {
 	r := NewRound(scope, 1)
 	commitTo(t, r, 1, "B:0:2", "salt-one-1")
 	commitTo(t, r, 2, "", "salt-two-2")
@@ -38,47 +27,33 @@ func TestOnlyABrokenCommitmentIsPenalised(t *testing.T) {
 	if err := r.Reveal(2, "", "salt-two-2"); err != nil {
 		t.Fatal(err.Error())
 	}
+	out := r.Outcome(nil)
+	if len(out.Forfeits) != 1 || out.Forfeits[0] != 3 {
+		t.Fatalf("forfeits = %v, want only player 3", out.Forfeits)
+	}
+	if len(out.Revealed) != 1 || out.Revealed[0] != (Revealed{1, "B:0:2"}) {
+		t.Fatalf("revealed = %v", out.Revealed)
+	}
+}
 
-	turn := r.Turn(nil)
-	if len(turn.Forfeits) != 1 || turn.Forfeits[0] != 3 {
-		t.Fatalf("forfeits = %v, want only player 3", turn.Forfeits)
+func TestADroppedSeatIsNoForfeit(t *testing.T) {
+	r := NewRound(scope, 1)
+	commitTo(t, r, 2, "", "salt-two-2")
+	commitTo(t, r, 4, "", "salt-four4")
+	r.Drop(2)
+	r.Drop(3) // nothing to drop
+	if c, _ := r.Committed(2); c {
+		t.Fatal("player 2 still has a commitment")
 	}
-	if len(turn.Orders) != 1 || turn.Orders[0].Player != 1 {
-		t.Fatalf("orders = %v", turn.Orders)
-	}
-
-	before := []engine.Player{}
-	for p := 1; p <= 4; p++ {
-		before = append(before, w.Player(p))
-	}
-	events, err := w.Resolve(turn)
-	if err != nil {
-		t.Fatal(err.Error())
-	}
-	forfeited := 0
-	for _, e := range events {
-		if e.Kind == engine.EvForfeit {
-			forfeited++
-			if e.Player != 3 {
-				t.Fatalf("player %d was penalised", e.Player)
-			}
-		}
-	}
-	if forfeited != 1 {
-		t.Fatalf("%d forfeits", forfeited)
-	}
-	for _, p := range []int{2, 4} {
-		was := before[p-1]
-		if got := w.Player(p).Gold; got != was.Gold+was.Income-was.Upkeep {
-			t.Fatalf("player %d: gold %d -> %d without having done anything wrong", p, was.Gold, got)
-		}
+	if out := r.Outcome(nil); len(out.Forfeits) != 1 || out.Forfeits[0] != 4 {
+		t.Fatalf("forfeits = %v, want only player 4", out.Forfeits)
 	}
 }
 
 func TestAnEmptyRoundPenalisesNobody(t *testing.T) {
-	turn := NewRound(scope, 7).Turn([]byte("x"))
-	if turn.Epoch != 7 || len(turn.Forfeits) != 0 || len(turn.Orders) != 0 || len(turn.Seed) != 32 {
-		t.Fatalf("turn = %v", turn)
+	out := NewRound(scope, 7).Outcome([]byte("x"))
+	if out.Epoch != 7 || len(out.Forfeits) != 0 || len(out.Revealed) != 0 || len(out.Seed) != 32 {
+		t.Fatalf("outcome = %v", out)
 	}
 }
 
@@ -129,11 +104,11 @@ func TestCommitmentsAreKeptByPlayer(t *testing.T) {
 		commitTo(t, r, p, "", "some-salt")
 	}
 	commitTo(t, r, 5, "B:0:2", "some-salt") // replaced before revealing
-	turn := r.Turn(nil)
+	out := r.Outcome(nil)
 	want := []int{1, 2, 5, 9}
-	for i, p := range turn.Forfeits {
+	for i, p := range out.Forfeits {
 		if p != want[i] {
-			t.Fatalf("forfeits = %v", turn.Forfeits)
+			t.Fatalf("forfeits = %v", out.Forfeits)
 		}
 	}
 	if err := r.Reveal(5, "B:0:2", "some-salt"); err != nil {
@@ -153,14 +128,15 @@ func TestCommitmentsAreKeptByPlayer(t *testing.T) {
 	}
 }
 
-func TestBadOrdersCountAsNone(t *testing.T) {
+// Orders are the game's business: any text that matches is a valid reveal.
+func TestOrdersAreOpaque(t *testing.T) {
 	r := NewRound(scope, 1)
 	commitTo(t, r, 1, "nonsense", "some-salt")
 	if err := r.Reveal(1, "nonsense", "some-salt"); err != nil {
 		t.Fatal(err.Error())
 	}
-	if turn := r.Turn(nil); len(turn.Orders) != 0 || len(turn.Forfeits) != 0 {
-		t.Fatalf("turn = %v", turn)
+	if out := r.Outcome(nil); len(out.Revealed) != 1 || out.Revealed[0].Orders != "nonsense" || len(out.Forfeits) != 0 {
+		t.Fatalf("outcome = %v", out)
 	}
 }
 
@@ -171,7 +147,7 @@ func TestSeedDependsOnSaltsAndExtra(t *testing.T) {
 		if err := r.Reveal(1, "", salt); err != nil {
 			t.Fatal(err.Error())
 		}
-		return string(r.Turn([]byte(extra)).Seed)
+		return string(r.Outcome([]byte(extra)).Seed)
 	}
 	a := seed("salt-aaaa", "x")
 	if a != seed("salt-aaaa", "x") {

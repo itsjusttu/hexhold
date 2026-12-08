@@ -2,7 +2,7 @@
 package main
 
 import (
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
 func world(players int) *engine.World {
@@ -48,7 +48,7 @@ func main() {
 }
 
 // Gas:
-// 5955937339
+// 5956781964
 
 // Output:
 // 64 players with orders

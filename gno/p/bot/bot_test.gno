@@ -3,7 +3,7 @@ package bot
 import (
 	"testing"
 
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
 func game(t *testing.T, players int) *engine.World {

@@ -2,7 +2,7 @@
 package main
 
 import (
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
 func main() {
@@ -61,7 +61,7 @@ func toward(w *engine.World, i int) int {
 }
 
 // Gas:
-// 204057208
+// 204108223
 
 // Output:
 // 260 events

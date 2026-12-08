@@ -5,7 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/view/v1"
 )
 
 // The functions below answer free queries (vm/qeval) in JSON, for clients.
@@ -24,7 +25,9 @@ func Status() string {
 		if p > 1 {
 			b.WriteString(",")
 		}
-		b.WriteString(`{"address":"` + s.seats[p-1].String() + `","hexes":` + strconv.Itoa(pl.Tiles) +
+		st := s.seats[p-1]
+		b.WriteString(`{"player":` + strconv.Itoa(p) + `,"name":"` + s.name(p) + `","bot":` + strconv.FormatBool(st.bot()) +
+			`,"address":"` + st.owner.String() + `","seen":` + strconv.Itoa(st.seen) + `,"hexes":` + strconv.Itoa(pl.Tiles) +
 			`,"gold":` + strconv.Itoa(pl.Gold) + `,"income":` + strconv.Itoa(pl.Income) + `,"upkeep":` + strconv.Itoa(pl.Upkeep) +
 			`,"score":` + strconv.Itoa(pl.Score) + `,"shield":` + strconv.Itoa(pl.Shield) + `}`)
 	}
@@ -58,43 +61,13 @@ func Replay(t int) string {
 		}
 		b.WriteString(`"` + strconv.Itoa(po.Player) + `":"` + engine.FormatOrders(po.Orders) + `"`)
 	}
-	b.WriteString(`},"forfeits":[` + ints(input.Forfeits) + `],"before":"` + hex.EncodeToString(before.Bytes()) + `","events":[`)
+	b.WriteString(`},"forfeits":[` + view.Ints(input.Forfeits) + `],"before":"` + hex.EncodeToString(before.Bytes()) + `","events":[`)
 	for k, ev := range events {
 		if k > 0 {
 			b.WriteString(",")
 		}
-		b.WriteString(eventJSON(ev))
+		b.WriteString(view.EventJSON(ev))
 	}
 	b.WriteString("]}")
 	return b.String()
-}
-
-func eventJSON(ev engine.Event) string {
-	out := `{"kind":` + strconv.Itoa(ev.Kind) + `,"player":` + strconv.Itoa(ev.Player) + `,"prev":` + strconv.Itoa(ev.Prev) +
-		`,"tile":` + strconv.Itoa(ev.Tile) + `,"from":` + strconv.Itoa(ev.From) + `,"units":[` + ints(ev.Units[:]) +
-		`],"building":` + strconv.Itoa(ev.Building) + `,"gold":` + strconv.Itoa(ev.Gold) + `,"order":` + strconv.Itoa(ev.Order)
-	if ev.Reason != "" {
-		out += `,"reason":` + strconv.Quote(ev.Reason)
-	}
-	if len(ev.Sides) > 0 {
-		out += `,"sides":[`
-		for k, side := range ev.Sides {
-			if k > 0 {
-				out += ","
-			}
-			out += `{"player":` + strconv.Itoa(side.Player) + `,"defending":` + strconv.FormatBool(side.Defending) +
-				`,"before":[` + ints(side.Before[:]) + `],"after":[` + ints(side.After[:]) +
-				`],"power":` + strconv.Itoa(side.Power) + `,"luck":` + strconv.Itoa(side.Luck) + `}`
-		}
-		out += "]"
-	}
-	return out + "}"
-}
-
-func ints(v []int) string {
-	parts := make([]string, len(v))
-	for i, n := range v {
-		parts[i] = strconv.Itoa(n)
-	}
-	return strings.Join(parts, ",")
 }

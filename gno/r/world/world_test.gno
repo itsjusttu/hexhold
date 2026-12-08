@@ -2,12 +2,13 @@ package world
 
 import (
 	"crypto/bech32"
+	"net/url"
 	"strconv"
 	"strings"
 	"testing"
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v1"
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
 var (
@@ -33,10 +34,13 @@ func user(name string) address {
 
 const epochSeconds = 60
 
-// fresh starts a season of short epochs; test blocks are 5 seconds apart.
-func fresh(cur realm, turns int) {
+// fresh starts a season of short epochs with no house bots; test blocks are 5
+// seconds apart.
+func fresh(cur realm, turns int) { freshWithBots(cur, turns, 0) }
+
+func freshWithBots(cur realm, turns, bots int) {
 	testing.SetRealm(testing.NewUserRealm(admin))
-	NewSeason(cross(cur), epochSeconds, turns)
+	NewSeason(cross(cur), epochSeconds, turns, bots)
 }
 
 func nextEpoch() { testing.SkipHeights(epochSeconds / 5) }
@@ -257,11 +261,31 @@ func TestTheSeasonRollsOver(cur realm, t *testing.T) {
 	if !strings.Contains(Render(""), "Season "+strconv.Itoa(number)+": 3 turns, 1 player, won by") {
 		t.Fatal(Render(""))
 	}
+
+	kept := len(past)
+	fresh(cur, 3) // ends a season in which nothing was resolved
+	if len(past) != kept {
+		t.Fatal("an empty season was kept")
+	}
 }
 
+// NewSeason is the realm's only admin function.
 func TestOnlyTheAdminStartsASeason(cur realm, t *testing.T) {
+	fresh(cur, 10)
+	number := current.number
 	testing.SetRealm(testing.NewUserRealm(alice))
-	panics(t, "admin only", func() { NewSeason(cross(cur), 60, 10) })
+	panics(t, "admin only", func() { NewSeason(cross(cur), 60, 10, 0) })
+	testing.SetRealm(testing.NewCodeRealm("gno.land/r/someone/proxy"))
+	panics(t, "admin only", func() { NewSeason(cross(cur), 60, 10, 0) })
+	if current.number != number {
+		t.Fatal("a stranger started a season")
+	}
+	testing.SetRealm(testing.NewUserRealm(admin))
+	panics(t, "bad season settings", func() { NewSeason(cross(cur), 60, 10, maxHouseBots+1) })
+	NewSeason(cross(cur), 60, 10, 2)
+	if current.number != number+1 || len(current.seats) != 2 {
+		t.Fatalf("season %d with %d seats", current.number, len(current.seats))
+	}
 }
 
 func TestCrankLimits(cur realm, t *testing.T) {
@@ -290,9 +314,60 @@ func TestPages(cur realm, t *testing.T) {
 	if !strings.Contains(page, Commitment(1, 1, "R:1:0:1", "saltsalt")) || !strings.Contains(page, `exec="Play"`) {
 		t.Fatal(page)
 	}
-	page = Render(`orders?player="><b>&orders=<i>&salt=x`)
-	if strings.Contains(page, "<b>") || strings.Contains(page, "<i>") {
-		t.Fatal("the helper echoed its input:\n" + page)
+	for _, query := range []string{
+		`player="><b>&orders=<i>&salt=x`,
+		`player=1&salt=saltsalt&rhex=<i>&rcount=1&orders=R:1:0:1<b>`,
+		`player=1&salt="><b>&last=<i>&lastsalt="><b>`,
+	} {
+		if page := Render("orders?" + query); strings.Contains(page, "<b>") || strings.Contains(page, "<i>") {
+			t.Fatal("the helper echoed its input:\n" + page)
+		}
+	}
+}
+
+// The helper builds orders from form rows, seals them, and links to the
+// reveal.
+func TestTheOrderHelper(cur realm, t *testing.T) {
+	fresh(cur, 10)
+	p := join(cur, t, alice)
+	k := strconv.Itoa(keep(p))
+	next := -1
+	for d := 0; next < 0; d++ {
+		next = current.world.Neighbor(keep(p), d)
+	}
+	to := strconv.Itoa(next)
+	page := Render("orders?player=1&salt=saltsalt&rhex=" + k + "&rcount=5&recruit_unit=archers&bhex=" + k + "&building=barracks" +
+		"&m1from=" + k + "&m1to=" + to + "&m1count=3&march_1_unit=spearmen&m2from=&m2to=&m2count=")
+	want := "R:" + k + ":2:5;B:" + k + ":4;M:" + k + ":" + to + ":3:0:0"
+	for _, s := range []string{
+		"Recruit 5 archers at hex " + k + ".",
+		"Build a Barracks at hex " + k + ".",
+		"March 3 spearmen from hex " + k + " to hex " + to + ".",
+		"`" + want + "`",
+		Commitment(1, p, want, "saltsalt"),
+		":orders?player=1&last=" + url.QueryEscape(want) + "&lastsalt=saltsalt",
+	} {
+		if !strings.Contains(page, s) {
+			t.Fatalf("the helper lacks %q:\n%s", s, page)
+		}
+	}
+	for query, problem := range map[string]string{
+		"player=1&salt=saltsalt&rhex=" + k:           "Recruit: give a hex and how many.",
+		"player=1&salt=saltsalt&m2from=1&m2to=2":     "March 2: give",
+		"player=1&salt=saltsalt&bhex=999":            "Hex 999 is not on the map",
+		"player=1&rhex=" + k + "&rcount=1":           "The salt must be",
+		"player=1&salt=salt&rhex=" + k + "&rcount=1": "The salt must be",
+		"player=7&salt=saltsalt":                     "Give your player number",
+		"player=1&salt=saltsalt&rhex=1&rcount=1&bhex=1&orders=" + url.QueryEscape(strings.Repeat("R:1:0:1;", 6)+"R:1:0:1"): "at most 8",
+		"player=1&last=R:1:0:1&lastsalt=x": "Last turn's salt",
+	} {
+		if page := Render("orders?" + query); !strings.Contains(page, problem) {
+			t.Fatalf("%s: the helper does not say %q:\n%s", query, problem, page)
+		}
+	}
+	reveal := Render("orders?player=1&last=" + url.QueryEscape(want) + "&lastsalt=saltsalt")
+	if !strings.Contains(reveal, `name="orders" value="`+want+`"`) || !strings.Contains(reveal, `name="salt" value="saltsalt"`) {
+		t.Fatal(reveal)
 	}
 }
 
@@ -300,12 +375,136 @@ func TestStatus(cur realm, t *testing.T) {
 	fresh(cur, 10)
 	join(cur, t, alice)
 	got := Status()
-	for _, want := range []string{`"turns":10`, `"open":1`, `"address":"` + alice.String() + `"`, `"shield":6`} {
+	for _, want := range []string{`"turns":10`, `"open":1`, `"bot":false,"address":"` + alice.String() + `"`, `"shield":6`} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("status lacks %s: %s", want, got)
 		}
 	}
 	if len(State()) != 2*len(current.world.Bytes()) {
 		t.Fatal("state is not the world's bytes")
+	}
+}
+
+// House bots play from the first turn, decide one turn ahead, and their
+// turns replay like everyone else's.
+func TestHouseBotsPlay(cur realm, t *testing.T) {
+	freshWithBots(cur, 20, 3)
+	if p := join(cur, t, alice); p != 4 {
+		t.Fatalf("alice is player %d", p)
+	}
+	start := current.world.Player(1).Tiles
+	for turn := 1; turn <= 12; turn++ {
+		nextEpoch()
+		crankAll(cur)
+	}
+	if current.resolved != 11 {
+		t.Fatalf("resolved %d turns", current.resolved)
+	}
+	if got := current.world.Player(1).Tiles; got <= start {
+		t.Fatalf("bot 1 holds %d hexes, started with %d", got, start)
+	}
+	first := current.log[current.find(1)]
+	if !strings.Contains(first.orders, "1=") || strings.Contains(first.orders, "4=") {
+		t.Fatalf("turn 1 orders:\n%s", first.orders)
+	}
+	if current.botTurn != 12 {
+		t.Fatalf("bots have decided turn %d", current.botTurn)
+	}
+	for turn := 1; turn <= current.resolved; turn++ {
+		if got := Replay(turn); !strings.Contains(got, `"matches":true`) {
+			t.Fatalf("turn %d: %s", turn, got)
+		}
+	}
+	if !strings.Contains(Render(""), "House bot 1") || !strings.Contains(Render("player/2"), "A house bot.") {
+		t.Fatal(Render(""))
+	}
+}
+
+func fill(cur realm, t *testing.T, from, to int) {
+	for i := from; i <= to; i++ {
+		join(cur, t, user("p"+strconv.Itoa(i)))
+	}
+}
+
+// A judge can always join: in a full world a newcomer takes the seat of the
+// weakest house bot.
+func TestANewcomerTakesABotSeat(cur realm, t *testing.T) {
+	freshWithBots(cur, 20, 2)
+	fill(cur, t, 3, mapConfig.MaxPlayers)
+	nextEpoch()
+	nextEpoch()
+	crankAll(cur) // the bots spread out a little
+	nextEpoch()
+	crankAll(cur)
+	weakest := 1
+	if current.world.Player(2).Score < current.world.Player(1).Score {
+		weakest = 2
+	}
+	var land []int
+	for h := 0; h < current.world.NumTiles(); h++ {
+		if current.world.Tile(h).Owner == weakest {
+			land = append(land, h)
+		}
+	}
+
+	if p := join(cur, t, alice); p != weakest {
+		t.Fatalf("alice got seat %d, want the weakest bot %d", p, weakest)
+	}
+	if current.seats[weakest-1].bot() || current.seats[weakest-1].owner != alice {
+		t.Fatal("the seat did not change hands")
+	}
+	pl := current.world.Player(weakest)
+	if pl.Gold != engine.StartGold || pl.Shield != mapConfig.Shield {
+		t.Fatalf("alice starts with %+v", pl)
+	}
+	home := keep(weakest)
+	for _, h := range land {
+		if current.world.Tile(h).Owner == weakest && h != home && !engine.Adjacent(current.world.Radius(), home, h) {
+			t.Fatalf("hex %d of the old bot is still held", h)
+		}
+	}
+	if p := join(cur, t, bob); p != 3-weakest {
+		t.Fatalf("bob got seat %d", p)
+	}
+	panics(t, "every seat is taken", func() { join(cur, t, carol) })
+
+	nextEpoch()
+	nextEpoch()
+	crankAll(cur)
+	for turn := 1; turn <= current.resolved; turn++ {
+		if got := Replay(turn); !strings.Contains(got, `"matches":true`) {
+			t.Fatalf("turn %d: %s", turn, got)
+		}
+	}
+}
+
+// Without bots, a newcomer takes the seat of whoever has been away longest,
+// once that is idleEpochs. The old holder's sealed orders go with them.
+func TestANewcomerTakesAnIdleSeat(cur realm, t *testing.T) {
+	fresh(cur, 40)
+	fill(cur, t, 1, mapConfig.MaxPlayers)
+	play(cur, user("p2"), 1, Commitment(1, 2, "", "saltsalt"), "", "") // and never reveals
+	panics(t, "every seat is taken", func() { join(cur, t, alice) })
+
+	for i := 0; i < idleEpochs; i++ {
+		nextEpoch()
+	}
+	for i := 1; i <= mapConfig.MaxPlayers; i++ {
+		if i != 2 {
+			play(cur, user("p"+strconv.Itoa(i)), idleEpochs+1, "", "", "")
+		}
+	}
+	if p := join(cur, t, alice); p != 2 {
+		t.Fatalf("alice got seat %d, want the idle seat 2", p)
+	}
+	panics(t, "every seat is taken", func() { join(cur, t, bob) })
+	crankAll(cur)
+	if f := current.log[current.find(1)].forfeits; f != "" {
+		t.Fatalf("alice inherited a forfeit: %q", f)
+	}
+	for turn := 1; turn <= current.resolved; turn++ {
+		if got := Replay(turn); !strings.Contains(got, `"matches":true`) {
+			t.Fatalf("turn %d: %s", turn, got)
+		}
 	}
 }

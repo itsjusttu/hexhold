@@ -74,7 +74,9 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 - Income and the newcomer shield count from the world's epoch, which is the last resolved turn. The world realm does not catch the world up before a join; the keeper keeps it within two epochs of the clock.
 - Balance target from the user: the mid-season leader wins about 35-60% of games, mildest setting that gets there, at least 30 seeds per setting.
 - P2 written (2026-12-08): `gno/r/world` (`world/v1`). Turn k is sealed in epoch k, revealed in k+1, due for `Crank` from epoch k+2. The log stores turn inputs, joins and respawns; a checkpoint is taken before a turn once 8 entries pile up. Season rollover happens in `Crank`; `NewSeason` is admin-only. Tested end to end on gnodev. Deploy order: `commit/v1`, wait until live, then `world/v1`. `bot/v1` is not needed until house bots.
-- Next: P3 (quick arena, keeper, house bots), after the user's OK.
+- `world/v1` and `commit/v1` are live on Onyx (2026-12-08) but superseded: the P2 review asked for seats that house bots give up, so v2 paths were needed.
+- P3 written (2026-12-08), not yet deployed: `engine/v2` (adds `Replace`), `commit/v2` (engine-free, `Outcome`, `Drop`), `view/v1` (shared map, event text, order form), `world/v2` (8 house bots in the crank, seat yielding, idle seats after 16 epochs, friendlier order helper, empty seasons not archived), `arena/v1` (quick mode), `keeper/` (Node, signs with gnokey, simulates before sending). Deploy order: engine/v2 and commit/v2; then bot/v1 and view/v1; then world/v2 and arena/v1.
+- Pinned filetest gas is about 3 times what the same work costs as a real transaction (arena auto page: 730M in a filetest, 255M on gnodev). Storage deposit, not gas, was the big cost of a crank: store realm data as text or bytes, not as slices of structs.
 
 ## Gno and gnoweb gotchas (found while building)
 - `testing.SetRealm` applies to the frame that calls it: set the caller in the same function that does `Fn(cross(cur), ...)`.
@@ -82,6 +84,8 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 - A realm filetest needs `// PKGPATH:` on line 1, and `// Gas:` already present before `-update-golden-tests` pins gas.
 - gnodev makes a block only when a transaction arrives, so its clock stands still between transactions. Onyx makes blocks every few seconds.
 - gnoweb shows every markdown image on its own line, drops a `<gno-form>` without inputs, and passes `?query` on to `Render`. Base64 costs ~3,800 gas per byte in Gno: keep SVGs small.
+- `<gno-form path="a/b">` sends its fields to `realm:a/b?fields`; the path may hold `:` and `;`. A `<gno-select>` shows its options by value and its label is built from the field name, so use words for both.
+- An unused variable or a stray statement can make gno report `runtime error: invalid memory address` for the whole package instead of a compile error. Heredocs in this shell turn `\n` inside Python strings into newlines: edit Go strings with the Edit tool.
 
 ## Chain facts (checked 2026-12-07, re-check if something disagrees)
 - Onyx testnet: chain ID `onyx-1`, RPC `https://rpc.onyx.testnets.gno.land:443`, gnoweb `https://onyx.testnets.gno.land`, faucet `https://faucet.gno.land` (choose Onyx).

@@ -1,0 +1,13 @@
+{
+  "name": "hexhold-keeper",
+  "private": true,
+  "description": "Cranks the Hexhold season world on a schedule.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types keeper.ts",
+    "once": "node --experimental-strip-types keeper.ts --once"
+  }
+}

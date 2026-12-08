@@ -9,6 +9,11 @@
 // A player who commits and does not reveal loses part of their gold. A player
 // who sends nothing just sits the turn out.
 //
+// House bots hold a few seats from the start of each season, so the map is
+// never empty. A bot plays in the open: its orders are computed in the crank
+// and stored with the turn. When the world is full, a newcomer takes the seat
+// of the weakest bot, or of the person who has been away longest.
+//
 // Only pending orders are hidden. Everything else this realm stores, the map
 // included, is public; any fog of war is up to the client.
 package world
@@ -19,19 +24,22 @@ import (
 	"strconv"
 	"time"
 
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v1"
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
 const (
-	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v1"
+	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2"
 	admin   = address("g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj")
 
 	maxStep         = 128 // units of work in one Crank call
 	checkpointEvery = 8   // log entries between stored copies of the world
+	idleEpochs      = 16  // a person away this long can lose their seat to a newcomer
+	maxHouseBots    = 16
 
 	defaultEpoch = 900 // seconds
 	defaultTurns = 96  // a 24-hour season
+	defaultBots  = 8
 )
 
 // mapConfig holds the settings of every season's map, chosen with the season
@@ -47,15 +55,20 @@ var (
 )
 
 func init() {
-	current = newSeason(1, time.Now().Unix(), defaultEpoch, defaultTurns, []byte(pkgPath))
+	current = newSeason(1, time.Now().Unix(), defaultEpoch, defaultTurns, defaultBots, []byte(pkgPath))
 }
 
 // Join gives the caller a seat and a keep, and returns their player number. A
 // player who has lost all their land calls it again to start over.
+//
+// When every seat is taken, the caller gets the seat of the weakest house bot,
+// or of the person who has not played for the longest time (at least
+// idleEpochs). That seat's land turns neutral and the newcomer starts fresh.
 func Join(cur realm) int {
 	s := current
 	caller := cur.Previous().Address()
-	if s.epoch() > s.turns {
+	open := s.epoch()
+	if open > s.turns {
 		panic("the season takes no more orders; wait for the next one")
 	}
 	if s.world.Resolving() {
@@ -65,17 +78,30 @@ func Join(cur realm) int {
 		if err := s.world.Respawn(p); err != nil {
 			panic(err.Error())
 		}
+		s.seats[p-1].seen = open
 		s.log = append(s.log, entry{kind: respawned, player: p})
 		chain.Emit("Respawned", "player", strconv.Itoa(p))
 		return p
 	}
-	p, err := s.world.AddPlayer(loadout)
-	if err != nil {
+	if p, err := s.world.AddPlayer(loadout); err == nil {
+		s.seats = append(s.seats, seat{owner: caller, seen: open})
+		s.log = append(s.log, entry{kind: joined, player: p})
+		chain.Emit("Joined", "player", strconv.Itoa(p), "address", caller.String())
+		return p
+	}
+	p := s.vacant()
+	if p == 0 {
+		panic("every seat is taken by an active player; try again later")
+	}
+	if err := s.world.Replace(p, loadout); err != nil {
 		panic(err.Error())
 	}
-	s.seats = append(s.seats, caller)
-	s.log = append(s.log, entry{kind: joined, player: p})
-	chain.Emit("Joined", "player", strconv.Itoa(p), "address", caller.String())
+	for _, r := range s.rounds {
+		r.Drop(p)
+	}
+	s.seats[p-1] = seat{owner: caller, seen: open}
+	s.log = append(s.log, entry{kind: replaced, player: p})
+	chain.Emit("Joined", "player", strconv.Itoa(p), "address", caller.String(), "replaced", "true")
 	return p
 }
 
@@ -92,6 +118,7 @@ func Play(cur realm, turn int, commitment, orders, salt string) {
 	if open := s.epoch(); turn != open {
 		panic("turn " + strconv.Itoa(open) + " is open now, not turn " + strconv.Itoa(turn))
 	}
+	s.seats[p-1].seen = turn
 	if salt != "" {
 		r := s.round(turn - 1)
 		if r == nil {
@@ -147,39 +174,49 @@ func Crank(cur realm, limit int) string {
 }
 
 // NewSeason ends the current season at once and starts the next one with the
-// given epoch length and number of turns. Only the admin can call it.
-func NewSeason(cur realm, epochSeconds, turns int) {
+// given epoch length, number of turns and house bots. Only the admin can call
+// it.
+func NewSeason(cur realm, epochSeconds, turns, houseBots int) {
 	if cur.Previous().Address() != admin {
 		panic("admin only")
 	}
-	if epochSeconds < 10 || turns < 1 || turns > 10000 {
+	if epochSeconds < 10 || turns < 1 || turns > 10000 || houseBots < 0 || houseBots > maxHouseBots {
 		panic("bad season settings")
 	}
 	s := current
+	s.length, s.turns, s.houseBots = int64(epochSeconds), turns, houseBots
 	current = s.next()
-	current.length = int64(epochSeconds)
-	current.turns = turns
 }
 
 // result is what is kept of a finished season.
 type result struct {
 	number  int
 	turns   int // resolved
-	players int
+	players int // people, not house bots
 	winner  address
+	leader  string // the winner's name; a house bot can win too
 	score   int
 	hash    string // of the final world, which seeds the next map
 }
 
-// next closes the season and returns the one after it, whose map is drawn from
-// the hash of this one's final state.
+// next closes the season and returns the one after it, with the same
+// settings and a map drawn from the hash of this one's final state. A season
+// in which no turn was resolved is not kept.
 func (s *season) next() *season {
-	r := result{number: s.number, turns: s.resolved, players: len(s.seats), hash: s.world.Hash()}
-	if p := s.world.Leader(); p > 0 {
-		r.winner, r.score = s.seats[p-1], s.world.Player(p).Score
+	r := result{number: s.number, turns: s.resolved, hash: s.world.Hash()}
+	for _, st := range s.seats {
+		if !st.bot() {
+			r.players++
+		}
 	}
-	past = append(past, r)
-	chain.Emit("SeasonEnded", "season", strconv.Itoa(s.number), "winner", r.winner.String(), "hash", r.hash)
+	if p := s.world.Leader(); p > 0 {
+		r.winner, r.leader, r.score = s.seats[p-1].owner, s.name(p), s.world.Player(p).Score
+	}
+	if r.turns > 0 {
+		past = append(past, r)
+	}
+	chain.Emit("SeasonEnded", "season", strconv.Itoa(s.number), "turns", strconv.Itoa(r.turns),
+		"winner", r.winner.String(), "hash", r.hash)
 	sum := sha256.Sum256(s.world.Bytes())
-	return newSeason(s.number+1, time.Now().Unix(), s.length, s.turns, sum[:])
+	return newSeason(s.number+1, time.Now().Unix(), s.length, s.turns, s.houseBots, sum[:])
 }

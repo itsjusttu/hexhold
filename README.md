@@ -2,21 +2,21 @@
 
 A free-to-play territory strategy game on a hex map shared by all players, built on Gno.land.
 
-**Status:** work in progress. The rules engine is live on the Onyx testnet. The season world realm is written and tested; house bots, the quick arena and the web client come next.
+**Status:** work in progress. The rules engine and a first season world are live on the Onyx testnet. Version 2 of the world, with house bots, and the quick arena are written and tested and wait for deployment; the web client comes next.
 
 ## The engine
 
-[`gno/p/engine`](gno/p/engine) is a pure Gno package: a deterministic territory war on a hex map, with no global state, that any realm can import. The rules are described in [`doc.gno`](gno/p/engine/doc.gno).
+[`gno/p/engine`](gno/p/engine) (`engine/v2`) is a pure Gno package: a deterministic territory war on a hex map, with no global state, that any realm can import. The rules are described in [`doc.gno`](gno/p/engine/doc.gno).
 
 - A whole world is one packed byte slice (2,772 bytes for 217 hexes and 32 seats), and its size never changes, so play does not keep adding storage deposit.
 - An epoch can be resolved at once or a few units of work at a time; both give the same result.
 - `Recompute` and `Verify` let anyone re-derive an epoch from its inputs.
 - New unit and building types must fit a balance budget (`CheckUnit`, `CheckBuilding`).
-- Players can join at any point of a season while a seat is free; on a crowded map the new keep takes a hex from the largest realm.
+- Players can join at any point of a season while a seat is free; on a crowded map the new keep takes a hex from the largest realm. `Replace` hands a seat to a new player with a fresh start.
 - Optional newcomer shield: for a few epochs nobody can march on a new keep, unless its owner attacks another player first. It protects the keep only, not the land around it.
 - Optional upkeep makes large realms expensive to run (see [Balance](#balance)).
 
-Two more pure packages go with it: [`gno/p/commit`](gno/p/commit) (commit-reveal for hidden orders) and [`gno/p/bot`](gno/p/bot) (a scripted player).
+Three more pure packages go with it: [`gno/p/commit`](gno/p/commit) (commit-reveal for hidden orders), [`gno/p/bot`](gno/p/bot) (the scripted player behind every house bot) and [`gno/p/view`](gno/p/view) (the SVG map, event text and order form that both realms show in gnoweb).
 
 Gas, from the pinned filetests in [`gno/p/engine/filetests`](gno/p/engine/filetests) (gno v1.8.1):
 
@@ -33,57 +33,72 @@ For scale, an Onyx block holds 3,000M gas; gno's default limit for a free query 
 
 ## The season world
 
-[`gno/r/world`](gno/r/world) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
+[`gno/r/world`](gno/r/world) (`world/v2`) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
 
 - **Hidden orders.** Orders for turn *k* are sealed as a hash during epoch *k* and revealed during epoch *k+1*. One `Play` call does both: it reveals the last turn and seals the next. Sealed orders that are never revealed cost 25% of the player's gold; a player who sends nothing just sits the turn out.
+- **House bots.** Eight of the seats start each season with a house bot, so the map is never empty. A bot plays in the open: its orders are computed inside `Crank` and stored with the turn like everyone else's. It decides one turn ahead, from the same world a person sees while sealing orders for that turn.
+- **A seat for every newcomer.** When all 32 seats are taken, `Join` gives the newcomer the seat of the weakest house bot, or else of the person who has not played for 16 epochs or more. That seat's land turns neutral and the newcomer starts fresh with a shielded keep. Only when 32 people are all active is the world full.
 - **Anyone resolves turns.** Once a turn's reveal epoch is over, any account can call `Crank(limit)`. A turn is resolved a few units of work at a time if it is large, so no transaction ever has to process the whole map.
-- **Replays.** The realm stores each turn's inputs, not its results, plus a copy of the world before a turn whenever 8 joins or turns have piled up. `Render("turn/N")` loads the nearest copy, plays the log forward, resolves turn *N* again and checks the result against the hash recorded at the time. Every turn and every fight has its own page.
-- **Seasons.** When the last turn is resolved, the next crank archives the season (winner, final hash) and draws the next map from the hash of the final world.
-- **gnoweb.** The map is an SVG drawn by `Render`. An order helper page turns orders and a salt into a commitment and a ready `Play` form.
+- **Replays.** The realm stores each turn's inputs, not its results, plus a copy of the world whenever 8 log entries have piled up. `Render("turn/N")` loads the nearest copy, plays the log forward, resolves turn *N* again and checks the result against the hash recorded at the time. Every turn and every fight has its own page.
+- **Seasons.** When the last turn is resolved, the next crank archives the season (winner, final hash) and draws the next map from the hash of the final world. `NewSeason` is the only admin function; it can also end a season early.
+- **gnoweb.** The map is an SVG drawn by `Render`. The order helper is a form: pick a hex, a unit and a count for each order, add a salt, and it shows your orders in words, seals them and fills in the `Play` call. It also gives a private link that fills in the reveal next epoch.
 - **JSON for clients.** `Status()`, `State()` (the packed world) and `Replay(turn)` answer free `vm/qeval` queries.
 
 What is public and what is not: only orders that are still sealed are hidden. The map, the armies and every player's gold are public chain state; any fog of war would be up to a client. The seed of a turn mixes every revealed salt with the state of the world, so nobody knows it while sealing orders, but the last player to reveal could still hold back to pick between two seeds, at the price of the 25% penalty.
 
-Gas of the realm, from the pinned filetests in [`gno/r/world/filetests`](gno/r/world/filetests), with all 32 seats taken by scripted players:
+Why 32 seats when the engine allows 64: a radius-8 map has 217 hexes, so 64 keeps would leave about three hexes each, and every page and crank would cost about twice as much. With bots and idle seats giving way, 32 is enough for this world; a bigger one would need a larger map and new balance runs.
 
-| Operation | Gas |
-|---|---:|
-| `Crank`: resolve a whole turn of 32 players in one call | 145M |
-| `Render("")`: the main page with its map | 123M |
-| `Render("turn/1")`: replay page of that turn | 392M |
+### Cost of running the world
 
-And as real transactions on a local node (gnodev, one player):
+Measured as real transactions on a local node (gnodev), one person and the 8 house bots, 41 turns:
 
-| Transaction | Gas | Storage |
+| Transaction | Gas | Storage deposit |
 |---|---:|---:|
-| Deploy `commit/v1` | 13M | 4.5 kB |
-| Deploy `world/v1` | 84M | 66 kB |
-| `Join` | 22M | 1.5 kB |
-| `Play`, sealing orders | 7M | 2.4 kB |
-| `Play`, revealing them | 8M | 0.1 kB |
-| `Crank`, one player's turn | 11M | 0.9 kB |
-| `Crank`, nothing due | 5M | 0 |
+| Deploy `world/v2` (season 1 starts, bots seated) | 245M | |
+| `Join` | 41M | |
+| `Crank`, early turns | 110-250M | ~1.4 kB |
+| `Crank`, from turn 15 on, as bots grow | 310-336M | ~1.7 kB, ~5.4 kB when a world copy is taken |
+| `Crank`, season rollover | 197M | 61 kB refunded |
+| `Record` in the arena | 184M | |
+
+The storage deposit of a season's log comes back to whoever sends the crank that ends the season, so what running the world really costs is gas: at the testnet price of 1 ugnot per 1,000 gas, about 0.25-0.37 GNOT per turn, or roughly 30 GNOT a day with 15-minute epochs. Pages are free queries. The pinned filetest gas is about three times the gas of the same work in a real transaction, so the filetest tables are upper bounds.
 
 ### Playing with gnokey
 
 ```sh
-W=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v1
+W=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2
 NET="-chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 -broadcast"
 
-gnokey maketx call -pkgpath $W -func Join -gas-wanted 50000000 -gas-fee 60000ugnot $NET mykey
+gnokey maketx call -pkgpath $W -func Join -gas-wanted 80000000 -gas-fee 80000ugnot $NET mykey
 
 # Seal orders for the open turn T. Get the commitment from the order helper
 # page, or with: gnokey query vm/qeval -data "$W.Commitment(T, PLAYER, \"ORDERS\", \"SALT\")"
 gnokey maketx call -pkgpath $W -func Play -args T -args COMMITMENT -args "" -args "" \
-  -gas-wanted 30000000 -gas-fee 40000ugnot $NET mykey
+  -gas-wanted 30000000 -gas-fee 30000ugnot $NET mykey
 
 # Next epoch (turn T+1): reveal them, and seal the next ones in the same call.
 gnokey maketx call -pkgpath $W -func Play -args T+1 -args NEXT_COMMITMENT -args ORDERS -args SALT \
-  -gas-wanted 30000000 -gas-fee 40000ugnot $NET mykey
+  -gas-wanted 30000000 -gas-fee 30000ugnot $NET mykey
 
 # Anyone: resolve the next due turn.
-gnokey maketx call -pkgpath $W -func Crank -args 64 -gas-wanted 300000000 -gas-fee 360000ugnot $NET mykey
+gnokey maketx call -pkgpath $W -func Crank -args 128 -gas-wanted 500000000 -gas-fee 500000ugnot $NET mykey
 ```
+
+## The arena
+
+[`gno/r/arena`](gno/r/arena) (`arena/v1`) is the quick mode: you against three house bots on a 61-hex map, 12 turns, no waiting and no wallet.
+
+- A battle is its seed plus your orders for each turn, and its link holds both: `arena/v1:play/SEED/ORDERS_ORDERS_…`. Each page rebuilds the battle from the link and plays the next turn from the form, all as a free query. The bots order at the same time as you, from the same map.
+- Each turn shows what happened, with every fight in full. Links fill in what a bot would do in your place, skip a turn, or let a bot finish the battle, which shows a whole battle with its fights in one click.
+- When the battle is over, `Record(seed, orders)` replays it on chain and stores it as an official, numbered battle with its own replay pages (`game/N`, `game/N/T`).
+- Everyone gets the same map each day (seed `day-YYYYMMDD`), so the day's best scores compare.
+- `Simulate(seed, orders)` returns the last turn as JSON (world before and after, events, the bot's suggestion), for the web client.
+
+The arena is a puzzle, not a hidden-information game: every turn's luck follows from the seed, so anyone can try moves in advance. The season world is where orders are hidden.
+
+## The keeper
+
+[`keeper/`](keeper) is a small Node program (no dependencies) that keeps the season world moving. Every 30 seconds it reads `Status()`; when a turn is due it simulates `Crank`, then sends it with the simulated gas plus 10%, until the world has nothing to do. House bots play inside the crank, so the keeper is all the world needs. It signs with `gnokey` and a key in the local keybase; only the key's name is in its settings. Run it with `npm start`, or `npm run once` from a scheduler. See [`keeper/.env.example`](keeper/.env.example).
 
 ## Balance
 
@@ -101,10 +116,10 @@ The target was 35-60%. The first world uses **12 / 32** and a **6-epoch newcomer
 
 | Path | Contents |
 |---|---|
-| `gno/p/` | pure packages: rules engine, commit-reveal, scripted player |
+| `gno/p/` | pure packages: rules engine, commit-reveal, scripted player, gnoweb views |
 | `gno/r/` | realms: world, quick arena, example plugin |
 | `scripts/` | tests, deploy script, season simulator |
-| `keeper/` | off-chain epoch cranker and house bots |
+| `keeper/` | off-chain epoch cranker |
 | `web/` | browser client |
 | `agent/` | sample AI player |
 

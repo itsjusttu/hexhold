@@ -112,11 +112,8 @@ func (w *World) AddPlayer(loadout [NumClasses]int) (int, error) {
 	if w.busy {
 		return 0, errResolving
 	}
-	for c, id := range loadout {
-		u, ok := w.rules.Unit(id)
-		if !ok || u.Class != c {
-			return 0, errors.New("engine: loadout needs one known unit type per class")
-		}
+	if err := w.checkLoadout(loadout); err != nil {
+		return 0, err
 	}
 	p := w.NumPlayers() + 1
 	if p > w.MaxPlayers() {
@@ -127,15 +124,65 @@ func (w *World) AddPlayer(loadout [NumClasses]int) (int, error) {
 		return 0, errors.New("engine: no room left for a new keep")
 	}
 	w.data[offNumPlayers] = byte(p)
+	w.start(p, loadout)
+	w.found(p, home)
+	return p, nil
+}
+
+// Replace gives seat p to a new player, for a host that recycles seats. The
+// old player's hexes turn neutral and empty; buildings other than the keep
+// stay for whoever takes them next. The new player starts as if just added:
+// start gold, no score, a new keep and the newcomer shield.
+func (w *World) Replace(p int, loadout [NumClasses]int) error {
+	if w.busy {
+		return errResolving
+	}
+	if p < 1 || p > w.NumPlayers() {
+		return errors.New("engine: unknown player")
+	}
+	if err := w.checkLoadout(loadout); err != nil {
+		return err
+	}
+	if w.Player(p).Tiles == 0 {
+		// Nothing will be freed, so the map must have room already.
+		if _, ok := w.spawnSite(p); !ok {
+			return errors.New("engine: no room left for a new keep")
+		}
+	}
+	for i := 0; i < w.NumTiles(); i++ {
+		if int(w.data[w.tileOff(i)+offOwner]) == p {
+			w.setOwner(i, 0)
+			w.setUnits(i, Units{})
+		}
+	}
+	// The old keep's hex is now open, so a site always exists.
+	home, _ := w.spawnSite(p)
+	w.start(p, loadout)
+	w.found(p, home)
+	return nil
+}
+
+func (w *World) checkLoadout(loadout [NumClasses]int) error {
+	for c, id := range loadout {
+		u, ok := w.rules.Unit(id)
+		if !ok || u.Class != c {
+			return errors.New("engine: loadout needs one known unit type per class")
+		}
+	}
+	return nil
+}
+
+// start gives seat p, which holds no hexes, a fresh record.
+func (w *World) start(p int, loadout [NumClasses]int) {
 	o := w.playerOff(p)
+	for k := o; k < o+playerSize; k++ {
+		w.data[k] = 0
+	}
 	w.put32(o+offGold, StartGold)
 	w.put32(o+offSince, w.Epoch())
 	for c, id := range loadout {
 		w.data[o+offLoadout+c] = byte(id)
 	}
-	w.settle(p)
-	w.found(p, home)
-	return p, nil
 }
 
 // Respawn gives a player who has lost every hex a new keep. Score is kept.

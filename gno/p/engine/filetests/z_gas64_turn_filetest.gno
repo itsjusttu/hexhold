@@ -2,7 +2,7 @@
 package main
 
 import (
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
 func world(players int) *engine.World {
@@ -65,7 +65,7 @@ func main() {
 }
 
 // Gas:
-// 6199540064
+// 6200384689
 
 // Output:
 // 11 steps of 32, 59 battles, 0 clashes

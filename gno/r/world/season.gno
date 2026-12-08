@@ -6,8 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v1"
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
 // season is one game on one map.
@@ -19,31 +20,52 @@ type season struct {
 	scope  string // what commitments are bound to
 
 	world    *engine.World
-	seats    []address       // player p is seats[p-1]
+	seats    []seat          // player p sits in seats[p-1]
 	rounds   []*commit.Round // commitments of turns not yet resolved
 	pending  *engine.Resolution
 	resolved int // the last turn fully resolved
 
+	houseBots int      // seats the house fills at the start
+	botTurn   int      // the turn botOrders are for
+	botOrders []string // by seat, as text: decided one turn ahead, as a person would
+
 	log         []entry
-	checkpoints []checkpoint
+	checkpoints []*checkpoint // pointers: when the slice grows, world copies are not stored again
 }
 
-func newSeason(number int, start, length int64, turns int, seed []byte) *season {
+// seat is who plays a player number.
+type seat struct {
+	owner address // empty for a house bot
+	seen  int     // the last epoch the owner joined or played
+}
+
+func (st seat) bot() bool { return st.owner == "" }
+
+// newSeason draws the map and seats the house bots, which come first.
+func newSeason(number int, start, length int64, turns, houseBots int, seed []byte) *season {
 	cfg := mapConfig
 	cfg.Seed = seed
 	w, err := engine.New(cfg, rules)
 	if err != nil {
 		panic(err.Error())
 	}
-	return &season{
-		number:      number,
-		start:       start,
-		length:      length,
-		turns:       turns,
-		scope:       pkgPath + "#" + strconv.Itoa(number),
-		world:       w,
-		checkpoints: []checkpoint{{data: string(w.Bytes())}},
+	s := &season{
+		number:    number,
+		start:     start,
+		length:    length,
+		turns:     turns,
+		scope:     pkgPath + "#" + strconv.Itoa(number),
+		world:     w,
+		houseBots: houseBots,
 	}
+	for i := 0; i < houseBots; i++ {
+		if _, err := w.AddPlayer(loadout); err != nil {
+			break
+		}
+		s.seats = append(s.seats, seat{})
+	}
+	s.checkpoints = []*checkpoint{{data: string(w.Bytes())}}
+	return s
 }
 
 // epochAt is the epoch open at unix time now. Epoch 1 opens with the season.
@@ -64,12 +86,35 @@ func (s *season) over() bool { return s.resolved >= s.turns }
 
 // seat returns the player number of an address, or 0.
 func (s *season) seat(a address) int {
-	for i, seat := range s.seats {
-		if seat == a {
+	for i, st := range s.seats {
+		if st.owner == a {
 			return i + 1
 		}
 	}
 	return 0
+}
+
+// vacant picks the seat a newcomer takes when the world is full: the weakest
+// house bot, or else the person who has been away longest, if that is at
+// least idleEpochs. It returns 0 if every seat is in use.
+func (s *season) vacant() int {
+	best := 0
+	for p := 1; p <= len(s.seats); p++ {
+		if s.seats[p-1].bot() && (best == 0 || s.world.Player(p).Score < s.world.Player(best).Score) {
+			best = p
+		}
+	}
+	if best > 0 {
+		return best
+	}
+	now := s.epoch()
+	for p := 1; p <= len(s.seats); p++ {
+		seen := s.seats[p-1].seen
+		if now-seen >= idleEpochs && (best == 0 || seen < s.seats[best-1].seen) {
+			best = p
+		}
+	}
+	return best
 }
 
 func (s *season) round(t int) *commit.Round {
@@ -90,21 +135,36 @@ func (s *season) openRound(t int) *commit.Round {
 	return r
 }
 
-// begin starts resolving turn t. The commitments become a log entry; the
-// seed also depends on the world as it is, so nobody knows it in advance.
+// begin starts resolving turn t. The revealed orders and the house bots'
+// orders become a log entry; the seed also depends on the world as it is, so
+// nobody knows it in advance.
 //
-// When enough joins and turns have piled up since the last checkpoint, the
-// world is copied first, so a replay never has more than checkpointEvery-1
-// entries to play again.
+// A house bot decides a turn ahead, from the world a person sees while
+// sealing orders for that turn: when turn t begins, the bots settle turn t+1.
+// A bot with no land left starts over first.
+//
+// When enough entries have piled up since the last checkpoint, the world is
+// copied, so a replay never has more than checkpointEvery-1 entries to play
+// again.
 func (s *season) begin(t int) {
+	for p := 1; p <= len(s.seats); p++ {
+		if s.seats[p-1].bot() && s.world.Player(p).Tiles == 0 && s.world.Respawn(p) == nil {
+			s.log = append(s.log, entry{kind: respawned, player: p})
+		}
+	}
 	if len(s.log)-s.checkpoints[len(s.checkpoints)-1].at >= checkpointEvery {
-		s.checkpoints = append(s.checkpoints, checkpoint{at: len(s.log), data: string(s.world.Bytes())})
+		s.checkpoints = append(s.checkpoints, &checkpoint{at: len(s.log), data: string(s.world.Bytes())})
 	}
 	r := s.round(t)
 	if r == nil {
 		r = commit.NewRound(s.scope, t)
 	}
-	turn := r.Turn([]byte(s.world.Hash()))
+	out := r.Outcome([]byte(s.world.Hash()))
+	if s.botTurn != t {
+		s.botOrders = s.decide() // the first turn, or the keeper fell behind
+	}
+	turn := engine.Turn{Epoch: t, Seed: out.Seed, Forfeits: out.Forfeits, Orders: s.merge(out.Revealed)}
+	s.botTurn, s.botOrders = t+1, s.decide()
 	pending, err := s.world.Begin(turn)
 	if err != nil {
 		panic(err.Error())
@@ -118,6 +178,42 @@ func (s *season) begin(t int) {
 		}
 	}
 	s.rounds = kept
+}
+
+// decide returns every house bot's orders for the world as it is, by seat.
+// They are kept as text: stored order structs would cost far more storage.
+func (s *season) decide() []string {
+	out := make([]string, len(s.seats))
+	for p := 1; p <= len(s.seats); p++ {
+		if s.seats[p-1].bot() {
+			out[p-1] = engine.FormatOrders(bot.Orders(s.world, p, bot.Styles(p)))
+		}
+	}
+	return out
+}
+
+// merge puts revealed orders and bot orders together, by player. Revealed
+// orders that cannot be read count as none, and so do bot orders for a seat a
+// person has taken since.
+func (s *season) merge(revealed []commit.Revealed) []engine.PlayerOrders {
+	byPlayer := make([][]engine.Order, len(s.seats)+1)
+	for _, rv := range revealed {
+		if orders, err := engine.ParseOrders(rv.Orders); err == nil {
+			byPlayer[rv.Player] = orders
+		}
+	}
+	for i, text := range s.botOrders {
+		if orders, err := engine.ParseOrders(text); err == nil && s.seats[i].bot() {
+			byPlayer[i+1] = orders
+		}
+	}
+	var out []engine.PlayerOrders
+	for p, orders := range byPlayer {
+		if len(orders) > 0 {
+			out = append(out, engine.PlayerOrders{Player: p, Orders: orders})
+		}
+	}
+	return out
 }
 
 // count adds a step's fights and captures to the turn being resolved.
@@ -141,18 +237,19 @@ func (s *season) finish() {
 	chain.Emit("Turn", "turn", strconv.Itoa(e.turn), "hash", e.hash)
 }
 
-// The log holds every change to a season's world, in order: joins, respawns
-// and turns. Turns keep their inputs, not their results; a replay loads the
-// nearest checkpoint and plays the log forward.
+// The log holds every change to a season's world, in order: joins, respawns,
+// seats changing hands and turns. Turns keep their inputs, not their results;
+// a replay loads the nearest checkpoint and plays the log forward.
 const (
 	joined = iota
 	respawned
 	turned
+	replaced
 )
 
 type entry struct {
 	kind   int
-	player int // joined or respawned
+	player int // joined, respawned or replaced
 
 	turn     int
 	seed     string
@@ -247,6 +344,8 @@ func apply(w *engine.World, e entry) error {
 		return err
 	case respawned:
 		return w.Respawn(e.player)
+	case replaced:
+		return w.Replace(e.player, loadout)
 	}
 	_, err := w.Resolve(e.input())
 	return err

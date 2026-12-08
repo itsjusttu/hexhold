@@ -1,11 +1,11 @@
-package world
+package view
 
 import (
 	"encoding/base64"
 	"strconv"
 	"strings"
 
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
 // Pointy-top hexes, 28 units wide and 32 tall; rows are 24 apart.
@@ -20,19 +20,20 @@ var (
 	buildingMarks = [...]string{"", "K", "F", "T", "B"}
 )
 
-// playerColor spreads the players around the colour wheel by the golden angle,
-// so neighbouring numbers never look alike.
-func playerColor(p int) string {
-	return "hsl(" + strconv.Itoa(p*137%360) + ",62%,52%)"
+// PlayerColor spreads the players around the colour wheel by the golden angle,
+// so neighbouring numbers never look alike. Player 1 is blue and the next
+// three are red, green and purple, clear of the pale terrain colours.
+func PlayerColor(p int) string {
+	return "hsl(" + strconv.Itoa((p*137+83)%360) + ",65%,48%)"
 }
 
-// mapImage draws the world as a markdown image. Each hex shows its building
-// (a letter) and its units, or with numbers set, its index instead. Hexes
-// marked true get a red border.
+// Map draws the world as a markdown image. Each hex shows its building (a
+// letter) and its units, or with numbers set, its index instead. Hexes marked
+// true get a red border.
 //
 // Markdown carries the picture as base64, which costs gas for every byte, so
 // the SVG is kept small: colours are classes and each row is one group.
-func mapImage(w *engine.World, marked []bool, numbers bool) string {
+func Map(w *engine.World, marked []bool, numbers bool) string {
 	radius := w.Radius()
 	left, top := hexWidth*radius+16, rowStep*radius+20
 	var b strings.Builder
@@ -42,7 +43,7 @@ func mapImage(w *engine.World, marked []bool, numbers bool) string {
 		b.WriteString(".t" + strconv.Itoa(t) + "{fill:" + color + "}")
 	}
 	for p := 1; p <= w.NumPlayers(); p++ {
-		b.WriteString(".p" + strconv.Itoa(p) + "{fill:" + playerColor(p) + "}")
+		b.WriteString(".p" + strconv.Itoa(p) + "{fill:" + PlayerColor(p) + "}")
 	}
 	b.WriteString(`use{stroke:#fff}.m{stroke:#d00000;stroke-width:3}text{font:bold 8px sans-serif;text-anchor:middle}</style>`)
 	b.WriteString(`<defs><path id="h" d="M0-16l14 8v16l-14 8-14-8v-16z"/></defs>`)
@@ -81,11 +82,12 @@ func mapImage(w *engine.World, marked []bool, numbers bool) string {
 		}
 	}
 	b.WriteString("</g></svg>")
-	return image("map", b.String())
+	return Image("map", b.String())
 }
 
-// legend is one image: gnoweb puts every image on its own line.
-func legend() string {
+// Legend explains the map's colours and letters. The colours are one image:
+// gnoweb puts every image on its own line.
+func Legend() string {
 	var b strings.Builder
 	b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="540" height="18"><style>text{font:12px sans-serif;fill:#888}</style>`)
 	for t, name := range terrainNames {
@@ -94,16 +96,16 @@ func legend() string {
 			`<text x="` + strconv.Itoa(90*t+18) + `" y="14">` + name + `</text>`)
 	}
 	b.WriteString("</svg>")
-	return image("terrain", b.String()) + "\n\nLetters are buildings (K keep, F farm, T tower, B barracks), numbers are units. " +
-		"The [numbered map](" + webPath + ":map) shows every hex index."
+	return Image("terrain", b.String()) + "\n\nLetters are buildings (K keep, F farm, T tower, B barracks), numbers are units."
 }
 
-func swatch(p int) string { return square(playerColor(p)) }
-
-func square(fill string) string {
-	return image("", `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" rx="2" fill="`+fill+`"/></svg>`)
+// Swatch is a small square in player p's colour.
+func Swatch(p int) string {
+	return Image("", `<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"><rect width="12" height="12" rx="2" fill="`+
+		PlayerColor(p)+`"/></svg>`)
 }
 
-func image(alt, svg string) string {
+// Image is an SVG as a markdown image.
+func Image(alt, svg string) string {
 	return "![" + alt + "](data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg)) + ")"
 }

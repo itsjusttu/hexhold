@@ -1,8 +1,9 @@
 // Package commit hides a player's orders until everyone has sent theirs.
 //
 // For each epoch a player first commits to Hash(orders, salt), and reveals the
-// orders and salt afterwards. A Round collects one epoch's commitments and
-// turns them into the engine's Turn.
+// orders and salt afterwards. A Round collects one epoch's commitments, and
+// its Outcome is what the game resolves. Orders are opaque text here, so this
+// package does not depend on any version of the rules.
 //
 // Only a player who committed and then did not reveal is penalised. A player
 // who sent nothing at all is simply not part of the round.
@@ -16,8 +17,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"strconv"
-
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
 )
 
 const (
@@ -111,30 +110,49 @@ func (r *Round) Committed(player int) (committed, revealed bool) {
 	return true, r.entries[i].revealed
 }
 
-// Turn is what the engine resolves: the revealed orders, and as forfeits the
-// players who committed and never revealed. Revealed orders that cannot be
-// parsed count as no orders.
+// Drop forgets a player's commitment, for a seat that changes hands: the new
+// holder must not reveal, or forfeit, what the old one sealed.
+func (r *Round) Drop(player int) {
+	if i, found := r.find(player); found {
+		r.entries = append(r.entries[:i], r.entries[i+1:]...)
+	}
+}
+
+// Revealed is one player's revealed orders.
+type Revealed struct {
+	Player int
+	Orders string
+}
+
+// Outcome is what a round hands to the game.
+type Outcome struct {
+	Epoch    int
+	Seed     []byte
+	Revealed []Revealed // ascending by player; empty orders are left out
+	Forfeits []int      // committed and never revealed, ascending
+}
+
+// Outcome closes the round.
 //
-// The turn's seed mixes extra, which the host chooses, with every revealed
-// salt, so no player knows it while committing. The last player to reveal can
-// still choose between two seeds by holding back, at the price of the forfeit.
-func (r *Round) Turn(extra []byte) engine.Turn {
-	t := engine.Turn{Epoch: r.epoch}
+// The seed mixes extra, which the host chooses, with every revealed salt, so no
+// player knows it while committing. The last player to reveal can still choose
+// between two seeds by holding back, at the price of the forfeit.
+func (r *Round) Outcome(extra []byte) Outcome {
+	out := Outcome{Epoch: r.epoch}
 	mix := append([]byte(r.scope+"\x00"+strconv.Itoa(r.epoch)+"\x00"), extra...)
 	for _, e := range r.entries {
 		if !e.revealed {
-			t.Forfeits = append(t.Forfeits, e.player)
+			out.Forfeits = append(out.Forfeits, e.player)
 			continue
 		}
 		mix = append(mix, []byte("\x00"+e.salt)...)
-		orders, err := engine.ParseOrders(e.orders)
-		if err == nil && len(orders) > 0 {
-			t.Orders = append(t.Orders, engine.PlayerOrders{Player: e.player, Orders: orders})
+		if e.orders != "" {
+			out.Revealed = append(out.Revealed, Revealed{Player: e.player, Orders: e.orders})
 		}
 	}
 	sum := sha256.Sum256(mix)
-	t.Seed = sum[:]
-	return t
+	out.Seed = sum[:]
+	return out
 }
 
 // find returns the position of a player's entry, or where it would go.

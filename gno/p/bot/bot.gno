@@ -4,7 +4,7 @@
 // anyone can check what it did.
 package bot
 
-import "gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
+import "gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 
 // Style sets a bot's temper.
 type Style struct {

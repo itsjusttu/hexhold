@@ -1,7 +1,7 @@
 // PKGPATH: gno.land/r/test/gas
 package gas
 
-// Gas of the replay page of a turn of 32 players: this file minus
+// Gas of the replay page of a turn of a full world: this file minus
 // z_gas_crank.
 
 import (
@@ -10,31 +10,34 @@ import (
 	"testing"
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v1"
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v1"
-	world "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
+	world "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2"
 )
 
-const players = 32
+const people = 24 // and the 8 house bots of a new world: every seat is taken
 
 func init(cur realm) {
-	for p := 1; p <= players; p++ {
-		testing.SetRealm(testing.NewUserRealm(chain.PackageAddress("gno.land/r/test/p" + strconv.Itoa(p))))
-		world.Join(cross(cur))
+	var seats []int
+	for i := 1; i <= people; i++ {
+		testing.SetRealm(testing.NewUserRealm(person(i)))
+		seats = append(seats, world.Join(cross(cur)))
 	}
 	state, _ := engine.Load(hexBytes(world.State()), engine.NewRuleset())
-	orders := make([]string, players+1)
-	for p := 1; p <= players; p++ {
-		orders[p] = engine.FormatOrders(bot.Orders(state, p, bot.Styles(p)))
-		testing.SetRealm(testing.NewUserRealm(chain.PackageAddress("gno.land/r/test/p" + strconv.Itoa(p))))
-		world.Play(cross(cur), 1, world.Commitment(1, p, orders[p], "saltsalt"), "", "")
+	orders := make([]string, people+1)
+	for i, p := range seats {
+		orders[i+1] = engine.FormatOrders(bot.Orders(state, p, bot.Styles(p)))
+		testing.SetRealm(testing.NewUserRealm(person(i + 1)))
+		world.Play(cross(cur), 1, world.Commitment(1, p, orders[i+1], "saltsalt"), "", "")
 	}
 	testing.SkipHeights(180)
-	for p := 1; p <= players; p++ {
-		testing.SetRealm(testing.NewUserRealm(chain.PackageAddress("gno.land/r/test/p" + strconv.Itoa(p))))
-		world.Play(cross(cur), 2, "", orders[p], "saltsalt")
+	for i := 1; i <= people; i++ {
+		testing.SetRealm(testing.NewUserRealm(person(i)))
+		world.Play(cross(cur), 2, "", orders[i], "saltsalt")
 	}
 	testing.SkipHeights(180)
 }
+
+func person(i int) address { return chain.PackageAddress("gno.land/r/test/p" + strconv.Itoa(i)) }
 
 func hexBytes(s string) []byte {
 	out := make([]byte, len(s)/2)
@@ -51,7 +54,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 2202601402
+// 2088103674
 
 // Output:
 // true
