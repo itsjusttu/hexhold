@@ -1,28 +1,17 @@
 // Playing a turn back: the board animates step by step while the log fills
 // in, with speed and skip controls.
 
-import { describe, isFight, Kind, steps, type GameEvent, type Names } from "../game/events.ts";
+import { steps, type GameEvent, type Names } from "../game/events.ts";
 import { playerColor } from "../game/rules.ts";
+import { story } from "../game/story.ts";
 import type { Board } from "../game/world.ts";
 import type { BoardHost } from "./board.ts";
 import { dot, h, replace } from "./dom.ts";
 
-const icons: Record<number, string> = {
-  [Kind.Forfeit]: "!",
-  [Kind.ShieldEnded]: "◇",
-  [Kind.Rejected]: "✕",
-  [Kind.Recruited]: "+",
-  [Kind.Built]: "⌂",
-  [Kind.Departed]: "→",
-  [Kind.Clash]: "⚔",
-  [Kind.Reinforced]: "↓",
-  [Kind.Battle]: "⚔",
-  [Kind.Captured]: "⚑",
-};
-
 export class TurnLog {
   readonly el = h("ol.log");
   private empty: string;
+  me = 0; // the reader's seat: their lines stand out
   onFocus: (tile: number) => void = () => {};
 
   constructor(empty: string) {
@@ -38,18 +27,23 @@ export class TurnLog {
     replace(this.el, h("li.log-title", title));
   }
 
-  add(ev: GameEvent, names: Names): void {
-    const tile = ev.tile;
-    const who = ev.kind === Kind.Clash || ev.kind === Kind.Battle ? 0 : ev.player;
-    const li = h(
-      "li",
-      { class: `log-line kind-${ev.kind}${isFight(ev) ? " fight" : ""}`, onclick: () => this.onFocus(tile), title: "Show on the map" },
-      h("span.log-icon", icons[ev.kind] ?? "·"),
-      who > 0 ? dot(playerColor(who)) : null,
-      h("span", describe(ev, names)),
-    );
-    this.el.append(li);
-    li.scrollIntoView({ block: "nearest" });
+  // add tells the events of one step.
+  add(events: GameEvent[], names: Names): void {
+    for (const line of story(events, names, this.me)) {
+      const li = h(
+        "li",
+        {
+          class: ["log-line", line.fight ? "fight" : "", line.mood].filter(Boolean).join(" "),
+          onclick: () => this.onFocus(line.tile),
+          title: line.detail ? `${line.detail}\nClick to show it on the map.` : "Show on the map",
+        },
+        h("span.log-icon", line.icon),
+        line.player > 0 ? dot(playerColor(line.player)) : null,
+        h("span", line.text),
+      );
+      this.el.append(li);
+      li.scrollIntoView({ block: "nearest" });
+    }
   }
 
   note(text: string): void {
@@ -70,20 +64,21 @@ export class TurnPlayer {
   }
 
   async play(title: string, before: Board, events: GameEvent[], names: Names, after?: Board): Promise<void> {
-    const view = this.board.view;
     this.playing = true;
     this.log.start(title);
-    view.instant = false;
+    this.board.view.instant = false;
     this.board.show(before);
     const list = steps(before, events);
     if (list.length === 0) this.log.note("A quiet turn: nobody did anything.");
     for (const step of list) {
-      for (const ev of step.events) this.log.add(ev, names);
+      this.log.add(step.events, names);
+      // Read the view at every step: switching between 3D and flat replaces it.
+      const view = this.board.view;
       if (this.follow && step.tile >= 0) view.focus(step.tile);
       await view.play(step);
       this.board.track(step.after);
     }
-    view.instant = false;
+    this.board.view.instant = false;
     this.board.show(after ?? (list.length ? list[list.length - 1].after : before));
     this.playing = false;
   }

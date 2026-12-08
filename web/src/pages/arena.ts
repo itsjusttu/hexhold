@@ -34,6 +34,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   const host = await BoardHost.create();
   host.setNames(names);
   const log = new TurnLog("Your turns will be told here.");
+  log.me = you;
   const player = new TurnPlayer(host, log);
   const editor = new OrderEditor(host);
   host.onPick = (tile) => editor.pick(tile);
@@ -168,7 +169,11 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       return;
     }
     moves = next;
-    replace(status, "");
+    // The scores and the turn counter follow the chain's answer at once; the
+    // board catches up as the turn plays.
+    sim = result;
+    renderScores();
+    replace(status, `Turn ${moves.length} is playing on the map. `, h("button.link", { onclick: () => player.skip() }, "Skip to the end"));
     replace(lastTurn, h("button.chip", { onclick: () => void watchLast(result) }, `▶ Watch turn ${moves.length} again`));
     await player.play(`Turn ${moves.length}`, decodeHex(result.before!), result.events, names, decodeHex(result.after));
     settle(result);

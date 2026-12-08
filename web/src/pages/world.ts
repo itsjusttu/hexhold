@@ -206,6 +206,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     if (!status) return;
     const s = status;
     const who = address();
+    log.me = me()?.player ?? 0;
     const key = [who, me()?.player, me()?.gold, s.open, readSealed(s, who, s.open - 1)?.revealed, !!readSealed(s, who, s.open)].join("|");
     if (key === seatKey && !force) return;
     seatKey = key;

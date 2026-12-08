@@ -418,7 +418,7 @@ export class FlatView implements BoardView {
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.resize.disconnect();
-    this.anim.finishAll();
+    this.anim.instant = true; // a turn still playing on this view runs to its end
     this.canvas.remove();
   }
 }

@@ -561,11 +561,21 @@ main {
   background: rgba(255, 140, 60, 0.09);
   box-shadow: inset 3px 0 0 #ff9a4d;
 }
-.log-line.kind-9 {
+/* Lines about the reader stand out; their fights say how they went. */
+.log-line.mine {
+  background: rgba(242, 184, 75, 0.1);
   box-shadow: inset 3px 0 0 var(--accent);
+  font-weight: 600;
 }
-.log-line.kind-2 {
-  color: var(--muted);
+.log-line.won {
+  background: rgba(79, 209, 143, 0.12);
+  box-shadow: inset 3px 0 0 var(--ok);
+  font-weight: 600;
+}
+.log-line.lost {
+  background: rgba(255, 112, 112, 0.12);
+  box-shadow: inset 3px 0 0 var(--error);
+  font-weight: 600;
 }
 .log-icon {
   flex: none;
