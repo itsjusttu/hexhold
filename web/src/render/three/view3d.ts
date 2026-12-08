@@ -7,7 +7,7 @@ import { Building, total, unitsText, type Units } from "../../game/rules.ts";
 import type { Army, Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
 import type { BoardView, PlanMark } from "../view.ts";
-import { building, heights, mat, palette, playerColor, scenery, troops } from "./models.ts";
+import { building, heights, mat, palette, playerColor, scenery, standard, troops } from "./models.ts";
 import { Sea } from "./water.ts";
 
 const capHeight = 0.07;
@@ -76,6 +76,7 @@ export class ThreeView implements BoardView {
   private board?: Board;
   private hovered = -1;
   private pointer = { x: 0, y: 0, inside: false, downX: 0, downY: 0 };
+  private jolt = new THREE.Vector3(); // camera shake, added while drawing
   private cameraMove = 0; // the latest camera glide; older ones stop
   private manual = false; // the person moved the camera during this turn
   private home = { target: new THREE.Vector3(), distance: 1 };
@@ -481,23 +482,34 @@ export class ThreeView implements BoardView {
 
   private async playClash(ev: GameEvent): Promise<void> {
     const mid = this.roadPoint(ev.from, ev.tile, 0.5);
-    const bands = [`${ev.from}-${ev.tile}`, `${ev.tile}-${ev.from}`]
-      .map((k) => this.armies.get(k)?.band)
-      .filter((b): b is Band => !!b);
+    const fighters = [`${ev.from}-${ev.tile}`, `${ev.tile}-${ev.from}`]
+      .map((k) => this.armies.get(k))
+      .filter((a) => !!a)
+      .map((a) => ({ obj: a.band.obj, player: a.army.player }));
+    await this.volley(mid, fighters, ev);
     await Promise.all(
-      bands.map((b) => {
-        const start = b.obj.position.clone();
+      fighters.map(({ obj }) => {
+        const start = obj.position.clone();
         const end = start.clone().lerp(mid, 0.75);
-        return this.anim.tween(350, (k) => b.obj.position.lerpVectors(start, end, k));
+        return this.anim.tween(350, (k) => obj.position.lerpVectors(start, end, k));
       }),
     );
-    await this.fight(mid, bands.map((b) => b.obj), ev);
+    await this.fight(mid, fighters.map((f) => f.obj), ev);
   }
 
   private async playArrival(step: Step): Promise<void> {
     const dest = step.tile;
     const center = this.pos(dest, troopSpot);
-    const moving = [...this.armies.values()].filter((a) => a.army.to === dest).map((a) => a.band);
+    const arriving = [...this.armies.values()].filter((a) => a.army.to === dest);
+    const moving = arriving.map((a) => a.band);
+    const battle = step.events.find((e) => e.kind === Kind.Battle);
+    const home = this.hexes[dest].band;
+    if (battle) {
+      // The defenders shoot first, while the attackers are still on the road.
+      const fighters = arriving.map((a) => ({ obj: a.band.obj, player: a.army.player }));
+      if (home) fighters.push({ obj: home.obj, player: this.board!.tiles[dest].owner });
+      await this.volley(center, fighters, battle);
+    }
     await Promise.all(
       moving.map((b) => {
         const start = b.obj.position.clone();
@@ -507,11 +519,7 @@ export class ThreeView implements BoardView {
         });
       }),
     );
-    const battle = step.events.find((e) => e.kind === Kind.Battle);
-    if (battle) {
-      const home = this.hexes[dest].band;
-      await this.fight(center, [...moving.map((b) => b.obj), ...(home ? [home.obj] : [])], battle);
-    }
+    if (battle) await this.fight(center, [...moving.map((b) => b.obj), ...(home ? [home.obj] : [])], battle);
     const captured = step.events.find((e) => e.kind === Kind.Captured);
     if (captured) {
       for (const b of moving) b.obj.visible = false;
@@ -521,10 +529,76 @@ export class ThreeView implements BoardView {
         if (house) await this.anim.tween(400, (k) => house.scale.set(1, Math.max(0.01, 1 - k), 1), ease.out);
       }
       this.setTroops(dest, captured.player, step.after.tiles[dest].units);
-      await Promise.all([this.claim(dest, captured.player), this.wave(dest, captured.player)]);
+      await Promise.all([this.claim(dest, captured.player), this.wave(dest, captured.player), this.swapFlag(dest, captured.prev, captured.player)]);
     } else {
       await this.anim.wait(150);
     }
+  }
+
+  // volley: every side with archers looses a flight of arrows at the fight.
+  private volley(at: THREE.Vector3, fighters: { obj: THREE.Object3D; player: number }[], ev: GameEvent): Promise<void> {
+    const flights: Promise<void>[] = [];
+    for (const side of ev.sides ?? []) {
+      const archers = side.before[2];
+      if (archers === 0) continue;
+      const from = fighters.find((f) => f.player === side.player)?.obj.position;
+      if (!from) continue;
+      const count = Math.min(8, 2 + Math.floor(archers / 3));
+      for (let k = 0; k < count; k++) {
+        const start = from.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.3, 0.3, (Math.random() - 0.5) * 0.3));
+        const end = at.clone().add(new THREE.Vector3((Math.random() - 0.5) * 0.5, 0.05, (Math.random() - 0.5) * 0.5));
+        flights.push(this.anim.wait(k * 45).then(() => this.arrow(start, end)));
+      }
+    }
+    return Promise.all(flights).then(() => {});
+  }
+
+  // arrow flies one arrow along an arc, pointing where it goes.
+  private arrow(start: THREE.Vector3, end: THREE.Vector3): Promise<void> {
+    const mesh = new THREE.Mesh(arrowGeometry, arrowMaterial);
+    this.scene.add(mesh);
+    const lift = 0.35 + start.distanceTo(end) * 0.35;
+    const point = (k: number) => new THREE.Vector3().lerpVectors(start, end, k).setY(start.y + (end.y - start.y) * k + Math.sin(k * Math.PI) * lift);
+    return this.anim
+      .tween(480, (k) => {
+        mesh.position.copy(point(k));
+        mesh.lookAt(point(Math.min(1, k + 0.05)));
+      }, ease.linear)
+      .then(() => {
+        mesh.removeFromParent();
+      });
+  }
+
+  // swapFlag lowers the old owner's flag on a hex and raises the new one's.
+  private async swapFlag(i: number, from: number, to: number): Promise<void> {
+    const spot = this.pos(i).add(new THREE.Vector3(-0.4, 0, 0.05));
+    const pole = (owner: number) => {
+      const f = standard(playerColor(owner));
+      f.position.copy(spot);
+      this.island.add(f);
+      return f;
+    };
+    if (from > 0) {
+      const old = pole(from);
+      await this.anim.tween(300, (k) => old.scale.set(1, Math.max(0.01, 1 - k), 1), ease.out);
+      old.removeFromParent();
+    }
+    const flag = pole(to);
+    await this.anim.tween(450, (k) => flag.scale.set(1, Math.max(0.01, k), 1), ease.back);
+    await this.anim.wait(600);
+    await this.anim.tween(250, (k) => flag.scale.setScalar(Math.max(0.01, 1 - k)), ease.out);
+    flag.removeFromParent();
+  }
+
+  // shake jolts the camera for a moment; the jolt is added only while
+  // drawing, so it never fights the camera controls.
+  private shake(strength: number): Promise<void> {
+    return this.anim.tween(320, (k) => {
+      const a = strength * (1 - k);
+      this.jolt.set((Math.random() - 0.5) * a, (Math.random() - 0.5) * a * 0.6, (Math.random() - 0.5) * a);
+    }, ease.linear).then(() => {
+      this.jolt.set(0, 0, 0);
+    });
   }
 
   // fight shakes the fighters, throws sparks and shows the losses.
@@ -537,8 +611,10 @@ export class ThreeView implements BoardView {
       const p = at.clone().add(new THREE.Vector3((k - (sides.length - 1) / 2) * 0.45, 0.35, 0));
       return lost > 0 ? this.float(p, `−${lost}`, k === w ? "hurt" : "loss") : Promise.resolve();
     });
+    const fallen = sides.reduce((n, s) => n + total(s.before) - total(s.after), 0);
     await Promise.all([
       this.sparks(at.clone().setY(at.y + 0.2)),
+      this.shake(Math.min(0.12, 0.03 + fallen * 0.004)),
       this.anim.tween(550, (k) => {
         const amp = 0.05 * (1 - k);
         fighters.forEach((f, n) => {
@@ -762,8 +838,10 @@ export class ThreeView implements BoardView {
     const pulse = 0.55 + 0.35 * Math.sin(time * 5);
     (this.selection.material as THREE.MeshBasicMaterial).opacity = pulse + 0.1;
     this.updateHover();
+    this.camera.position.add(this.jolt);
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+    this.camera.position.sub(this.jolt);
   };
 
   private updateHover(): void {
@@ -805,6 +883,9 @@ export class ThreeView implements BoardView {
 }
 
 const sparkGeometry = new THREE.TetrahedronGeometry(0.05);
+// An arrow along +z, so lookAt points it where it flies.
+const arrowGeometry = new THREE.BoxGeometry(0.02, 0.02, 0.24);
+const arrowMaterial = new THREE.MeshBasicMaterial({ color: 0x3a2a1c });
 const sparkHot = new THREE.MeshBasicMaterial({ color: 0xffa630 });
 const sparkWhite = new THREE.MeshBasicMaterial({ color: 0xfff4d6 });
 const dustGeometry = new THREE.IcosahedronGeometry(1, 0);

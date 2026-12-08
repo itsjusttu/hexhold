@@ -128,6 +128,11 @@ function banner(color: THREE.Color, height: number): THREE.Group {
   return g;
 }
 
+// standard is the flag planted on a hex when it changes hands.
+export function standard(color: THREE.Color): THREE.Group {
+  return banner(color, 0.55);
+}
+
 export function building(kind: number, color: THREE.Color): THREE.Group {
   const g = new THREE.Group();
   const stone = mat(palette.stone);
