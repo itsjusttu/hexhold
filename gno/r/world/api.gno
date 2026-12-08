@@ -27,7 +27,7 @@ func Status() string {
 		}
 		st := s.seats[p-1]
 		b.WriteString(`{"player":` + strconv.Itoa(p) + `,"name":"` + s.name(p) + `","bot":` + strconv.FormatBool(st.bot()) +
-			`,"address":"` + st.owner.String() + `","seen":` + strconv.Itoa(st.seen) + `,"hexes":` + strconv.Itoa(pl.Tiles) +
+			`,"address":"` + st.owner.String() + `","seen":` + strconv.FormatInt(st.seen, 10) + `,"hexes":` + strconv.Itoa(pl.Tiles) +
 			`,"gold":` + strconv.Itoa(pl.Gold) + `,"income":` + strconv.Itoa(pl.Income) + `,"upkeep":` + strconv.Itoa(pl.Upkeep) +
 			`,"score":` + strconv.Itoa(pl.Score) + `,"shield":` + strconv.Itoa(pl.Shield) + `}`)
 	}

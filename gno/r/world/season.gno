@@ -36,7 +36,7 @@ type season struct {
 // seat is who plays a player number.
 type seat struct {
 	owner address // empty for a house bot
-	seen  int     // the last epoch the owner joined or played
+	seen  int64   // when the owner last joined or played, in unix seconds
 }
 
 func (st seat) bot() bool { return st.owner == "" }
@@ -96,7 +96,7 @@ func (s *season) seat(a address) int {
 
 // vacant picks the seat a newcomer takes when the world is full: the weakest
 // house bot, or else the person who has been away longest, if that is at
-// least idleEpochs. It returns 0 if every seat is in use.
+// least idleSeconds. It returns 0 if every seat is in use.
 func (s *season) vacant() int {
 	best := 0
 	for p := 1; p <= len(s.seats); p++ {
@@ -107,10 +107,10 @@ func (s *season) vacant() int {
 	if best > 0 {
 		return best
 	}
-	now := s.epoch()
+	now := time.Now().Unix()
 	for p := 1; p <= len(s.seats); p++ {
 		seen := s.seats[p-1].seen
-		if now-seen >= idleEpochs && (best == 0 || seen < s.seats[best-1].seen) {
+		if now-seen >= idleSeconds && (best == 0 || seen < s.seats[best-1].seen) {
 			best = p
 		}
 	}

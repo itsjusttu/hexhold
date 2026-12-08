@@ -479,21 +479,22 @@ func TestANewcomerTakesABotSeat(cur realm, t *testing.T) {
 }
 
 // Without bots, a newcomer takes the seat of whoever has been away longest,
-// once that is idleEpochs. The old holder's sealed orders go with them.
+// once that is four hours. The old holder's sealed orders go with them.
 func TestANewcomerTakesAnIdleSeat(cur realm, t *testing.T) {
-	fresh(cur, 40)
+	testing.SetRealm(testing.NewUserRealm(admin))
+	NewSeason(cross(cur), 3600, 40, 0) // hour-long epochs, so the wait spans few turns
 	fill(cur, t, 1, mapConfig.MaxPlayers)
 	play(cur, user("p2"), 1, Commitment(1, 2, "", "saltsalt"), "", "") // and never reveals
 	panics(t, "every seat is taken", func() { join(cur, t, alice) })
 
-	for i := 0; i < idleEpochs; i++ {
-		nextEpoch()
-	}
+	testing.SkipHeights(idleSeconds/5 - 12) // a minute short of four hours
 	for i := 1; i <= mapConfig.MaxPlayers; i++ {
 		if i != 2 {
-			play(cur, user("p"+strconv.Itoa(i)), idleEpochs+1, "", "", "")
+			play(cur, user("p"+strconv.Itoa(i)), current.epoch(), "", "", "")
 		}
 	}
+	panics(t, "every seat is taken", func() { join(cur, t, alice) })
+	testing.SkipHeights(12)
 	if p := join(cur, t, alice); p != 2 {
 		t.Fatalf("alice got seat %d, want the idle seat 2", p)
 	}

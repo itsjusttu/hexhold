@@ -1,0 +1,34 @@
+name: balances
+
+# Fails, and so emails the repository owner, when the deployer or a keeper
+# key runs low on GNOT. Thresholds are in the repository variable
+# KEEPER_WATCH, for example "g1deployer=100,g1keeper=10,g1backup=3".
+
+on:
+  schedule:
+    - cron: "20 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Check balances
+        env:
+          KEEPER_WATCH: ${{ vars.KEEPER_WATCH }}
+        run: |
+          if [ -z "$KEEPER_WATCH" ]; then
+            echo "::warning::Nothing to check: set the repository variable KEEPER_WATCH"
+            exit 0
+          fi
+          node --experimental-strip-types keeper/keeper.ts --balances

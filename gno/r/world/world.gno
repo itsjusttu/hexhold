@@ -32,9 +32,9 @@ const (
 	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v2"
 	admin   = address("g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj")
 
-	maxStep         = 128 // units of work in one Crank call
-	checkpointEvery = 8   // log entries between stored copies of the world
-	idleEpochs      = 16  // a person away this long can lose their seat to a newcomer
+	maxStep         = 128      // units of work in one Crank call
+	checkpointEvery = 8        // log entries between stored copies of the world
+	idleSeconds     = 4 * 3600 // a person away this long can lose their seat to a newcomer
 	maxHouseBots    = 16
 
 	defaultEpoch = 900 // seconds
@@ -63,7 +63,7 @@ func init() {
 //
 // When every seat is taken, the caller gets the seat of the weakest house bot,
 // or of the person who has not played for the longest time (at least
-// idleEpochs). That seat's land turns neutral and the newcomer starts fresh.
+// four hours). That seat's land turns neutral and the newcomer starts fresh.
 func Join(cur realm) int {
 	s := current
 	caller := cur.Previous().Address()
@@ -78,13 +78,13 @@ func Join(cur realm) int {
 		if err := s.world.Respawn(p); err != nil {
 			panic(err.Error())
 		}
-		s.seats[p-1].seen = open
+		s.seats[p-1].seen = time.Now().Unix()
 		s.log = append(s.log, entry{kind: respawned, player: p})
 		chain.Emit("Respawned", "player", strconv.Itoa(p))
 		return p
 	}
 	if p, err := s.world.AddPlayer(loadout); err == nil {
-		s.seats = append(s.seats, seat{owner: caller, seen: open})
+		s.seats = append(s.seats, seat{owner: caller, seen: time.Now().Unix()})
 		s.log = append(s.log, entry{kind: joined, player: p})
 		chain.Emit("Joined", "player", strconv.Itoa(p), "address", caller.String())
 		return p
@@ -99,7 +99,7 @@ func Join(cur realm) int {
 	for _, r := range s.rounds {
 		r.Drop(p)
 	}
-	s.seats[p-1] = seat{owner: caller, seen: open}
+	s.seats[p-1] = seat{owner: caller, seen: time.Now().Unix()}
 	s.log = append(s.log, entry{kind: replaced, player: p})
 	chain.Emit("Joined", "player", strconv.Itoa(p), "address", caller.String(), "replaced", "true")
 	return p
@@ -118,7 +118,7 @@ func Play(cur realm, turn int, commitment, orders, salt string) {
 	if open := s.epoch(); turn != open {
 		panic("turn " + strconv.Itoa(open) + " is open now, not turn " + strconv.Itoa(turn))
 	}
-	s.seats[p-1].seen = turn
+	s.seats[p-1].seen = time.Now().Unix()
 	if salt != "" {
 		r := s.round(turn - 1)
 		if r == nil {

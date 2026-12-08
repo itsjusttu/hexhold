@@ -37,7 +37,7 @@ For scale, an Onyx block holds 3,000M gas; gno's default limit for a free query 
 
 - **Hidden orders.** Orders for turn *k* are sealed as a hash during epoch *k* and revealed during epoch *k+1*. One `Play` call does both: it reveals the last turn and seals the next. Sealed orders that are never revealed cost 25% of the player's gold; a player who sends nothing just sits the turn out.
 - **House bots.** Eight of the seats start each season with a house bot, so the map is never empty. A bot plays in the open: its orders are computed inside `Crank` and stored with the turn like everyone else's. It decides one turn ahead, from the same world a person sees while sealing orders for that turn.
-- **A seat for every newcomer.** When all 32 seats are taken, `Join` gives the newcomer the seat of the weakest house bot, or else of the person who has not played for 16 epochs or more. That seat's land turns neutral and the newcomer starts fresh with a shielded keep. Only when 32 people are all active is the world full.
+- **A seat for every newcomer.** When all 32 seats are taken, `Join` gives the newcomer the seat of the weakest house bot, or else of the person who has not played for 4 hours or more. That seat's land turns neutral and the newcomer starts fresh with a shielded keep. Only when 32 people are all active is the world full.
 - **Anyone resolves turns.** Once a turn's reveal epoch is over, any account can call `Crank(limit)`. A turn is resolved a few units of work at a time if it is large, so no transaction ever has to process the whole map.
 - **Replays.** The realm stores each turn's inputs, not its results, plus a copy of the world whenever 8 log entries have piled up. `Render("turn/N")` loads the nearest copy, plays the log forward, resolves turn *N* again and checks the result against the hash recorded at the time. Every turn and every fight has its own page.
 - **Seasons.** When the last turn is resolved, the next crank archives the season (winner, final hash) and draws the next map from the hash of the final world. `NewSeason` is the only admin function; it can also end a season early.
@@ -99,6 +99,16 @@ The arena is a puzzle, not a hidden-information game: every turn's luck follows 
 ## The keeper
 
 [`keeper/`](keeper) is a small Node program (no dependencies) that keeps the season world moving. Every 30 seconds it reads `Status()`; when a turn is due it simulates `Crank`, then sends it with the simulated gas plus 10%, until the world has nothing to do. House bots play inside the crank, so the keeper is all the world needs. It signs with `gnokey` and a key in the local keybase; only the key's name is in its settings. Run it with `npm start`, or `npm run once` from a scheduler. See [`keeper/.env.example`](keeper/.env.example).
+
+How the live world is kept running:
+
+| Part | Where | What it does |
+|---|---|---|
+| Main keeper | a $5 VPS, as a systemd service that restarts itself ([setup](keeper/deploy/VPS.md)) | cranks as soon as a turn is due; warns in its log when a watched balance is low |
+| Backup keeper | [GitHub Actions](.github/workflows/keeper-backup.yml), every 30 minutes, its own low-value key | cranks only when a turn is one epoch overdue, so turns still resolve if the VPS is down, a little late |
+| Balance check | [GitHub Actions](.github/workflows/balances.yml), every 6 hours | fails, and so emails the owner, when the deployer or a keeper key runs low |
+
+Anyone else can crank too: `Crank` is public and costs only gas.
 
 ## Balance
 

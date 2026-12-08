@@ -8,8 +8,9 @@
 // It signs with gnokey and a key in the local gnokey keybase. The key never
 // passes through this program; only its name does.
 //
-//   npm start       run until stopped
-//   npm run once    one round, for cron jobs
+//   npm start          run until stopped
+//   npm run once       one round, for schedulers
+//   npm run balances   only check the watched balances; exit 3 if one is low
 //
 // Settings come from the environment; see .env.example.
 
@@ -26,10 +27,15 @@ const config = {
   gnoHome: env.GNOKEY_HOME, // gnokey's own default if unset
   interval: Number(env.KEEPER_INTERVAL ?? 30) * 1000,
   gas: Number(env.KEEPER_GAS ?? 1_000_000_000), // the most one Crank call may ask for
+  // Epochs a turn may stay due before this keeper acts: 0 for the main
+  // keeper, more for a backup that should only step in when the main one is down.
+  grace: Number(env.KEEPER_GRACE_EPOCHS ?? 0),
+  watch: parseWatch(env.KEEPER_WATCH ?? ""),
 };
 
 const step = 128; // the most work one Crank call may do
 const maxCalls = 40; // per round, so a stuck world cannot drain the key
+const warnEvery = 3600_000; // repeat a low-balance warning at most hourly
 
 interface Status {
   season: number;
@@ -39,13 +45,26 @@ interface Status {
   resolving: boolean;
 }
 
+// parseWatch reads "g1abc=100,g1def=20": addresses and the GNOT below which
+// their balance is reported as low.
+function parseWatch(spec: string): { address: string; min: number }[] {
+  return spec
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s !== "")
+    .map((s) => {
+      const [address, min] = s.split("=");
+      if (!address.startsWith("g1") || !(Number(min) > 0)) throw new Error(`KEEPER_WATCH: bad entry ${s}`);
+      return { address, min: Number(min) };
+    });
+}
+
 function log(...parts: unknown[]): void {
   console.log(new Date().toISOString(), ...parts);
 }
 
-// query evaluates an expression in a realm with vm/qeval and returns the
-// result as gno prints it, such as ("text" string).
-async function query(expr: string): Promise<string> {
+// abci runs a free query and returns its data as text.
+async function abci(path: string, data: string): Promise<string> {
   const res = await fetch(config.rpc, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -53,33 +72,59 @@ async function query(expr: string): Promise<string> {
       jsonrpc: "2.0",
       id: 1,
       method: "abci_query",
-      params: { path: "vm/qeval", data: Buffer.from(`${config.world}.${expr}`).toString("base64") },
+      params: { path, data: Buffer.from(data).toString("base64") },
     }),
   });
   if (!res.ok) throw new Error(`rpc: HTTP ${res.status}`);
   const body = await res.json();
   const out = body.result?.response?.ResponseBase;
   if (!out) throw new Error(`rpc: ${JSON.stringify(body.error ?? body)}`);
-  if (out.Error) throw new Error(`query ${expr}: ${out.Log || JSON.stringify(out.Error)}`);
+  if (out.Error) throw new Error(`${path}: ${out.Log || JSON.stringify(out.Error)}`);
   return Buffer.from(out.Data ?? "", "base64").toString();
 }
 
-// stringResult unwraps ("..." string), whose quoting is close enough to JSON
-// for the plain text the world returns.
-function stringResult(printed: string): string {
+// status reads the world's Status(), which vm/qeval prints as ("..." string);
+// that quoting is close enough to JSON for the plain text inside.
+async function status(): Promise<Status> {
+  const printed = await abci("vm/qeval", `${config.world}.Status()`);
   const m = /^\("(.*)" string\)\s*$/s.exec(printed);
-  if (!m) throw new Error(`not a string result: ${printed.slice(0, 80)}`);
-  return JSON.parse(`"${m[1]}"`);
+  if (!m) throw new Error(`Status: unexpected answer ${printed.slice(0, 80)}`);
+  return JSON.parse(JSON.parse(`"${m[1]}"`));
 }
 
-async function status(): Promise<Status> {
-  return JSON.parse(stringResult(await query("Status()")));
+// balance returns an account's GNOT.
+async function balance(address: string): Promise<number> {
+  const coins = JSON.parse((await abci(`bank/balances/${address}`, "")) || '""') as string;
+  const ugnot = /(\d+)ugnot/.exec(coins)?.[1] ?? "0";
+  return Number(ugnot) / 1e6;
+}
+
+const warned = new Map<string, number>();
+
+// checkBalances logs every watched balance that is low, or every one if
+// asked, and reports whether any was low.
+async function checkBalances(all = false): Promise<boolean> {
+  let low = false;
+  for (const { address, min } of config.watch) {
+    const gnot = await balance(address);
+    if (all) log(`${address}: ${gnot.toFixed(2)} GNOT (warn below ${min})`);
+    if (gnot >= min) continue;
+    low = true;
+    if (Date.now() - (warned.get(address) ?? 0) >= warnEvery) {
+      log(`WARNING: ${address} has ${gnot.toFixed(2)} GNOT, below ${min}. Top it up from the faucet.`);
+      warned.set(address, Date.now());
+    }
+  }
+  return low;
 }
 
 // due reports whether a Crank call would do anything: a turn whose reveal
-// epoch is over, a turn half resolved, or a season to roll over.
+// epoch is over, a turn half resolved, or a season to roll over. A backup
+// keeper waits grace epochs longer.
 function due(s: Status): boolean {
-  return s.resolving || s.resolved >= s.turns || s.open >= s.resolved + 3;
+  if (s.resolving) return true;
+  if (s.resolved >= s.turns) return s.open >= s.turns + 2 + config.grace;
+  return s.open >= s.resolved + 3 + config.grace;
 }
 
 interface Sent {
@@ -149,11 +194,14 @@ async function round(): Promise<void> {
 }
 
 async function main(): Promise<void> {
+  if (process.argv.includes("--balances")) {
+    process.exit((await checkBalances(true)) ? 3 : 0);
+  }
   if (!config.key) {
     console.error("Set KEEPER_KEY to the name of a key in your gnokey keybase.");
     process.exit(2);
   }
-  log(`keeper for ${config.world} on ${config.chainId}, key ${config.key}`);
+  log(`keeper for ${config.world} on ${config.chainId}, key ${config.key}, grace ${config.grace} epochs`);
   if (process.argv.includes("--once")) {
     await round();
     return;
@@ -164,6 +212,7 @@ async function main(): Promise<void> {
   while (!stopping) {
     try {
       await round();
+      await checkBalances();
     } catch (err) {
       log(`error: ${(err as Error).message}`);
     }

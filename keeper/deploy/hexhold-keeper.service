@@ -1,0 +1,22 @@
+[Unit]
+Description=Hexhold keeper: cranks the season world
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=keeper
+WorkingDirectory=/opt/hexhold-keeper
+# Settings and the key's password; readable by root only (chmod 600).
+EnvironmentFile=/etc/hexhold-keeper.env
+ExecStart=/usr/bin/node --experimental-strip-types /opt/hexhold-keeper/keeper.ts
+Restart=always
+RestartSec=10
+
+# The keeper only needs the network and its gnokey keybase.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/keeper/.gno
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

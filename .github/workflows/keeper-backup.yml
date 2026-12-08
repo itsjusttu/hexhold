@@ -1,0 +1,65 @@
+name: keeper backup
+
+# Steps in only when a turn has waited a whole epoch longer than it should,
+# which means the VPS keeper is down. Signs with its own low-value key.
+
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keeper
+  cancel-in-progress: false
+
+env:
+  GNO_VERSION: v1.8.1
+  GNO_COMMIT: 296f29ac3a70e2110bdc84c0975aa43625b31132
+
+jobs:
+  crank:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - uses: actions/cache@v6
+        id: gnokey
+        with:
+          path: ~/gnokey
+          key: gnokey-${{ env.GNO_COMMIT }}
+
+      - uses: actions/setup-go@v7
+        if: steps.gnokey.outputs.cache-hit != 'true'
+        with:
+          go-version: "1.25.9"
+          cache: false
+
+      - name: Build gnokey
+        if: steps.gnokey.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "$GNO_VERSION" https://github.com/gnolang/gno.git "$RUNNER_TEMP/gno"
+          test "$(git -C "$RUNNER_TEMP/gno" rev-parse HEAD)" = "$GNO_COMMIT"
+          cd "$RUNNER_TEMP/gno" && go build -o ~/gnokey ./gno.land/cmd/gnokey
+
+      - name: Crank if the main keeper is late
+        env:
+          MNEMONIC: ${{ secrets.BACKUP_KEEPER_MNEMONIC }}
+        run: |
+          if [ -z "$MNEMONIC" ]; then
+            echo "::warning::No backup keeper: the secret BACKUP_KEEPER_MNEMONIC is not set"
+            exit 0
+          fi
+          export KEEPER_PASSWORD="$(openssl rand -hex 16)"
+          echo "::add-mask::$KEEPER_PASSWORD"
+          export GNOKEY="$HOME/gnokey" GNOKEY_HOME="$RUNNER_TEMP/keys" KEEPER_KEY=backup
+          printf '%s\n%s\n%s\n' "$MNEMONIC" "$KEEPER_PASSWORD" "$KEEPER_PASSWORD" \
+            | "$GNOKEY" add backup -recover -insecure-password-stdin -home "$GNOKEY_HOME" > /dev/null
+          KEEPER_GRACE_EPOCHS=1 node --experimental-strip-types keeper/keeper.ts --once

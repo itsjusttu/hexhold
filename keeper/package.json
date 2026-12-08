@@ -8,6 +8,7 @@
   },
   "scripts": {
     "start": "node --experimental-strip-types keeper.ts",
-    "once": "node --experimental-strip-types keeper.ts --once"
+    "once": "node --experimental-strip-types keeper.ts --once",
+    "balances": "node --experimental-strip-types keeper.ts --balances"
   }
 }

@@ -69,7 +69,7 @@ func home(s *season) string {
 	b.WriteString("## Players\n\n")
 	b.WriteString(strconv.Itoa(len(s.seats)) + " of " + strconv.Itoa(mapConfig.MaxPlayers) + " seats are taken. " +
 		"House bots give up their seat when a newcomer finds the world full, and so does a player who has not played for " +
-		strconv.Itoa(idleEpochs) + " epochs.\n\n")
+		duration(idleSeconds) + ".\n\n")
 	if len(s.seats) == 0 {
 		b.WriteString("Nobody has joined yet. [Join](" + webPath + "$help&func=Join) and the map is yours.\n\n")
 	} else {
@@ -283,7 +283,7 @@ func playerPage(s *season, p int) string {
 		b.WriteString("A house bot. Its orders are computed in the crank and shown with each turn. " +
 			"It gives up this seat to the next newcomer who finds the world full.\n\n")
 	} else {
-		b.WriteString("Address `" + st.owner.String() + "`, last played in epoch " + strconv.Itoa(st.seen) + ". " +
+		b.WriteString("Address `" + st.owner.String() + "`, last played " + duration(time.Now().Unix()-st.seen) + " ago. " +
 			"[Write orders](" + webPath + ":orders?player=" + strconv.Itoa(p) + ")\n\n")
 	}
 	b.WriteString("| Hexes | Gold | Income | Upkeep | Score | Points per epoch | Shield |\n|---:|---:|---:|---:|---:|---:|---:|\n")
@@ -336,7 +336,11 @@ func duration(seconds int64) string {
 	if seconds < 3600 {
 		return strconv.FormatInt(seconds/60, 10) + " min"
 	}
-	return strconv.FormatInt(seconds/3600, 10) + " h " + strconv.FormatInt(seconds%3600/60, 10) + " min"
+	h := strconv.FormatInt(seconds/3600, 10) + " h"
+	if m := seconds % 3600 / 60; m > 0 {
+		h += " " + strconv.FormatInt(m, 10) + " min"
+	}
+	return h
 }
 
 // names gives the view package every player's name, looked up once.
