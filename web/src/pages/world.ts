@@ -1,0 +1,339 @@
+// The season world: the live map, the standings, every resolved turn as a
+// replay, and playing through Adena. Orders are hashed in the browser and
+// kept here until they are revealed in the next epoch.
+
+import { commitment, newSalt } from "../chain/commit.ts";
+import { nextEpoch, world, type WorldPlayer, type WorldReplay, type WorldStatus } from "../chain/realms.ts";
+import { address, call, connect, hasWallet, onAccount, WalletError } from "../chain/wallet.ts";
+import { config, gnowebUrl } from "../config.ts";
+import { format } from "../game/orders.ts";
+import { playerColor } from "../game/rules.ts";
+import { decodeHex, type Board } from "../game/world.ts";
+import { BoardHost } from "../ui/board.ts";
+import { clock, dot, external, h, replace, toast } from "../ui/dom.ts";
+import { OrderEditor } from "../ui/orders.ts";
+import { TurnLog, TurnPlayer } from "../ui/turn.ts";
+
+interface Sealed {
+  orders: string;
+  salt: string;
+  revealed?: boolean;
+}
+
+const sealedKey = (s: WorldStatus, who: string, turn: number) => `hexhold:sealed:${s.scope}:${who}:${turn}`;
+
+function readSealed(s: WorldStatus, who: string, turn: number): Sealed | undefined {
+  const raw = localStorage.getItem(sealedKey(s, who, turn));
+  return raw ? (JSON.parse(raw) as Sealed) : undefined;
+}
+
+function writeSealed(s: WorldStatus, who: string, turn: number, v: Sealed): void {
+  localStorage.setItem(sealedKey(s, who, turn), JSON.stringify(v));
+}
+
+export async function worldPage(root: HTMLElement, args: string[]): Promise<() => void> {
+  const host = await BoardHost.create();
+  const log = new TurnLog("Pick a turn to watch it.");
+  const player = new TurnPlayer(host, log);
+  player.follow = true;
+  const editor = new OrderEditor(host);
+  log.onFocus = (tile) => host.view.focus(tile);
+
+  let status: WorldStatus | undefined;
+  let current: Board | undefined;
+  let watching = 0; // the turn being shown, 0 for the live map
+  let alive = true;
+  let busy = false;
+  let seatKey = "";
+  let lastRefresh = 0;
+
+  const head = h("div.panel-sub");
+  const countdown = h("div.countdown");
+  const standings = h("div.scores");
+  const seat = h("div.seat");
+  const timeline = h("div.timeline");
+  const verdict = h("div.verdict");
+
+  const left = h("aside.panel.left", h("div.panel-head", h("h2", "Season world"), head), countdown, standings, seat);
+  const right = h("aside.panel.right", h("div.panel-head", h("h3", "Replays"), player.controls()), timeline, verdict, log.el);
+  replace(root, h("section.stage", host.el, left, right));
+  host.cover(left, right);
+
+  const names = (p: number): string => {
+    const pl = status?.players[p - 1];
+    if (p === 0) return "Neutral guards";
+    if (pl && address() && pl.address === address()) return "You";
+    return pl?.name ?? `Player ${p}`;
+  };
+  host.setNames(names);
+
+  const me = (): WorldPlayer | undefined => status?.players.find((p) => address() && p.address === address());
+
+  host.onPick = (tile) => {
+    if (watching === 0 && me()) editor.pick(tile);
+  };
+
+  async function refresh(): Promise<void> {
+    lastRefresh = Date.now();
+    status = await world.status();
+    current = decodeHex(await world.state());
+    renderHead();
+    renderStandings();
+    renderTimeline();
+    renderSeat();
+    if (watching === 0 && !busy) {
+      host.show(current);
+      editor.render();
+    }
+  }
+
+  function renderHead(): void {
+    if (!status) return;
+    replace(head, `Season ${status.season} · ${status.resolved} of ${status.turns} turns resolved`);
+  }
+
+  function tick(): void {
+    if (!status) return;
+    const left = nextEpoch(status) - Date.now() / 1000;
+    const due = status.open - 2; // the newest turn that may be resolved now
+    replace(
+      countdown,
+      h("div", h("span.muted", "Epoch "), h("b", status.open), h("span.muted", " is open for orders")),
+      h("div.big-clock", left > 0 ? clock(left) : "now"),
+      h(
+        "div.muted.small",
+        status.resolving
+          ? "A turn is being resolved right now."
+          : due > status.resolved
+            ? "A turn is due; the keeper will resolve it within a minute."
+            : `Turn ${status.open} results arrive two epochs from now.`,
+      ),
+    );
+    // Once the epoch is over, look for the next one every ten seconds.
+    if (left < 0 && !busy && Date.now() - lastRefresh > 10_000) void refresh();
+  }
+
+  function renderStandings(): void {
+    if (!status) return;
+    const rows = [...status.players].sort((a, b) => b.score - a.score || b.hexes - a.hexes);
+    const top = rows.slice(0, 10);
+    const mine = me();
+    if (mine && !top.includes(mine)) top.push(mine);
+    replace(
+      standings,
+      h(
+        "table",
+        h("thead", h("tr", h("th", "#"), h("th", ""), h("th", "Hexes"), h("th", "Score"))),
+        h(
+          "tbody",
+          ...top.map((p) =>
+            h(
+              "tr",
+              { class: p === mine ? "me" : undefined },
+              h("td.muted", rows.indexOf(p) + 1),
+              h("td", dot(playerColor(p.player)), names(p.player), p.shield > 0 ? h("span.badge", { title: "Newcomer shield" }, "◇") : null),
+              h("td", p.hexes),
+              h("td", h("b", p.score)),
+            ),
+          ),
+        ),
+      ),
+      h("div.muted.small", `${status.players.filter((p) => !p.bot).length} people, ${status.players.filter((p) => p.bot).length} house bots. `, external(gnowebUrl(config.world), "Full standings on gnoweb")),
+    );
+  }
+
+  function renderTimeline(): void {
+    if (!status) return;
+    const s = status;
+    const options = [h("option", { value: "0" }, "Live map")];
+    for (let t = s.resolved; t >= 1; t--) options.push(h("option", { value: String(t), selected: t === watching }, `Turn ${t}`));
+    const select = h("select", { onchange: () => void watch(Number(select.value)) }, ...options);
+    select.value = String(watching);
+    replace(
+      timeline,
+      h("button.chip", { disabled: watching <= 1 && watching !== 0, onclick: () => void watch(watching === 0 ? s.resolved : watching - 1), title: "Previous turn" }, "◀"),
+      select,
+      h("button.chip", { disabled: watching === 0, onclick: () => void watch(watching >= s.resolved ? 0 : watching + 1), title: "Next turn" }, "▶"),
+      watching > 0 ? h("button.chip", { onclick: () => void watch(watching) }, "↻ Again") : null,
+    );
+  }
+
+  async function watch(turn: number): Promise<void> {
+    if (!status || busy) return;
+    watching = turn;
+    history.replaceState(null, "", turn ? `#/world/turn/${turn}` : "#/world");
+    renderTimeline();
+    host.view.setPlan([], 0);
+    host.view.select(-1, []);
+    if (turn === 0) {
+      replace(verdict);
+      log.clear();
+      if (current) host.show(current);
+      editor.render();
+      return;
+    }
+    busy = true;
+    try {
+      const r: WorldReplay = await world.replay(turn);
+      replace(
+        verdict,
+        r.matches ? h("span.ok", "✓ Recomputed from its inputs; matches the hash stored on chain.") : h("span.error", "✗ Does not match the stored hash."),
+        " ",
+        external(gnowebUrl(config.world, `turn/${turn}`), "gnoweb"),
+        h("button.link", { onclick: () => copy(turn) }, "Copy link"),
+      );
+      await player.play(`Turn ${turn}`, decodeHex(r.before), r.events, names);
+    } catch (err) {
+      replace(verdict, h("span.error", (err as Error).message));
+    } finally {
+      busy = false;
+    }
+  }
+
+  function copy(turn: number): void {
+    void navigator.clipboard?.writeText(`${location.href.split("#")[0]}#/world/turn/${turn}`);
+    toast("Link copied.", "ok");
+  }
+
+  // ---- playing ----
+
+  function renderSeat(force = false): void {
+    if (!status) return;
+    const s = status;
+    const who = address();
+    const key = [who, me()?.player, me()?.gold, s.open, readSealed(s, who, s.open - 1)?.revealed, !!readSealed(s, who, s.open)].join("|");
+    if (key === seatKey && !force) return;
+    seatKey = key;
+    if (!who) {
+      replace(
+        seat,
+        h("div.group-title", "Play"),
+        h("p.muted", "Join with the Adena wallet. Each epoch you send one transaction: it seals your next orders and reveals the last ones."),
+        h("button.primary", { onclick: () => void connectAndRefresh() }, hasWallet() ? "Connect Adena" : "Get Adena"),
+        h("p.muted.small", "Need test GNOT? ", external(config.faucet, "Faucet")),
+      );
+      return;
+    }
+    const mine = me();
+    if (!mine) {
+      replace(
+        seat,
+        h("div.group-title", "Play"),
+        h("p", "You have no seat yet. Joining gives you a keep and a few hexes, shielded for the first epochs."),
+        h("button.primary", { onclick: () => void join() }, "Join the world"),
+      );
+      return;
+    }
+    const open = s.open;
+    const pending = readSealed(s, who, open - 1);
+    const sealedNow = readSealed(s, who, open);
+    const parts: (HTMLElement | string)[] = [h("div.group-title", "Your seat", h("span.gold", `${mine.gold} gold`))];
+    if (pending && !pending.revealed) parts.push(h("p.warn", `Your orders for turn ${open - 1} are sealed. Reveal them this epoch, or they are void and you lose a quarter of your gold.`));
+    if (sealedNow) {
+      parts.push(h("p.ok", `Orders for turn ${open} are sealed. Come back next epoch to reveal them.`));
+      if (pending && !pending.revealed) parts.push(h("button.primary", { onclick: () => void play(false) }, `Reveal turn ${open - 1}`));
+      replace(seat, ...parts);
+      return;
+    }
+    if (open > s.turns) {
+      parts.push(h("p.muted", "The season's last turn has been played."));
+      if (pending && !pending.revealed) parts.push(h("button.primary", { onclick: () => void play(false) }, `Reveal turn ${open - 1}`));
+      replace(seat, ...parts);
+      return;
+    }
+    parts.push(h("p.muted.small", `Orders for turn ${open}. They are hidden until you reveal them next epoch.`));
+    parts.push(editor.el);
+    parts.push(
+      h(
+        "div.turn-actions",
+        pending && !pending.revealed ? h("button", { onclick: () => void play(false) }, "Only reveal") : null,
+        h("button.primary", { onclick: () => void play(true) }, pending && !pending.revealed ? "Reveal and seal" : "Seal orders"),
+      ),
+    );
+    replace(seat, ...parts);
+    if (current && watching === 0) editor.reset(current, mine.player, editor.orders);
+  }
+
+  async function connectAndRefresh(): Promise<void> {
+    if (!hasWallet()) {
+      window.open("https://adena.app", "_blank", "noopener");
+      return;
+    }
+    try {
+      await connect();
+    } catch (err) {
+      toast((err as Error).message, "error");
+    }
+  }
+
+  async function send(func: string, args: string[], gas: number, done: string): Promise<boolean> {
+    try {
+      replace(seat, h("span.spinner"), " Confirm in Adena…");
+      await call(config.world, func, args, gas);
+      toast(done, "ok");
+      return true;
+    } catch (err) {
+      toast(err instanceof WalletError ? err.message : (err as Error).message, "error", 7000);
+      return false;
+    } finally {
+      seatKey = "";
+      await refresh();
+    }
+  }
+
+  async function join(): Promise<void> {
+    await send("Join", [], 80_000_000, "Welcome! Your keep is on the map.");
+  }
+
+  async function play(seal: boolean): Promise<void> {
+    const s = status;
+    const who = address();
+    const mine = me();
+    if (!s || !who || !mine) return;
+    const open = s.open;
+    const pending = readSealed(s, who, open - 1);
+    const reveal = pending && !pending.revealed ? pending : undefined;
+    let hash = "";
+    let next: Sealed | undefined;
+    if (seal) {
+      next = { orders: format(editor.orders), salt: newSalt() };
+      hash = await commitment(s.scope, open, mine.player, next.orders, next.salt);
+    }
+    // The orders are stored before sending, so a closed tab cannot lose them.
+    if (next) writeSealed(s, who, open, next);
+    const ok = await send("Play", [String(open), hash, reveal?.orders ?? "", reveal?.salt ?? ""], 80_000_000, seal ? `Orders for turn ${open} sealed.` : "Orders revealed.");
+    if (ok) {
+      if (reveal) writeSealed(s, who, open - 1, { ...reveal, revealed: true });
+      editor.orders = [];
+    } else if (next) {
+      localStorage.removeItem(sealedKey(s, who, open));
+    }
+    renderSeat(true);
+  }
+
+  const stopAccount = onAccount(() => {
+    editor.orders = [];
+    renderStandings();
+    renderSeat(true);
+  });
+
+  await refresh();
+  const clockTimer = window.setInterval(tick, 1000);
+  const pollTimer = window.setInterval(() => {
+    if (alive && !busy) void refresh();
+  }, 20_000);
+  tick();
+
+  const requested = args[0] === "turn" ? Number(args[1]) : 0;
+  if (requested > 0 && status && requested <= status.resolved) void watch(requested);
+  else log.clear(status && status.resolved > 0 ? "Pick a turn above to watch it, step by step." : "No turn has been resolved yet this season.");
+
+  return () => {
+    alive = false;
+    clearInterval(clockTimer);
+    clearInterval(pollTimer);
+    stopAccount();
+    player.skip();
+    host.dispose();
+  };
+}

@@ -1,0 +1,21 @@
+// Where the client reads and writes. Defaults are the live Onyx deployment;
+// a .env.local file can point the client at a local gnodev (see .env.example).
+
+const env = import.meta.env;
+const owner = "g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj";
+
+export const config = {
+  rpc: env.VITE_RPC ?? "https://rpc.onyx.testnets.gno.land:443",
+  chainId: env.VITE_CHAIN_ID ?? "onyx-1",
+  chainName: env.VITE_CHAIN_NAME ?? "Onyx testnet",
+  gnoweb: env.VITE_GNOWEB ?? "https://onyx.testnets.gno.land",
+  world: env.VITE_WORLD ?? `gno.land/r/${owner}/hexhold/world/v2`,
+  arena: env.VITE_ARENA ?? `gno.land/r/${owner}/hexhold/arena/v1`,
+  faucet: "https://faucet.gno.land",
+};
+
+// gnowebUrl links to a realm page: gnowebUrl(config.world, "turn/3").
+export function gnowebUrl(pkg: string, path = ""): string {
+  const base = `${config.gnoweb}/${pkg.replace(/^gno\.land\//, "")}`;
+  return path ? `${base}:${path}` : base;
+}

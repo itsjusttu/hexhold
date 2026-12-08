@@ -2,7 +2,7 @@
 
 A free-to-play territory strategy game on a hex map shared by all players, built on Gno.land.
 
-**Status:** work in progress. The rules engine and a first season world are live on the Onyx testnet. Version 2 of the world, with house bots, and the quick arena are written and tested and wait for deployment; the web client comes next.
+**Status:** work in progress. The rules engine and a first season world are live on the Onyx testnet. Version 2 of the world, with house bots, and the quick arena are written and tested and wait for deployment. The web client (three.js) is in progress.
 
 ## The engine
 
@@ -109,6 +109,27 @@ How the live world is kept running:
 | Balance check | [GitHub Actions](.github/workflows/balances.yml), every 6 hours | fails, and so emails the owner, when the deployer or a keeper key runs low |
 
 Anyone else can crank too: `Crank` is public and costs only gas.
+
+## The web client
+
+[`web/`](web) is a Vite and TypeScript app with a three.js low-poly map. It has no backend: every read is a free query to the RPC node (`vm/qeval`), and transactions go through the Adena wallet.
+
+- **Landing page:** plays the latest resolved turns of the season world from the chain, with a check that each replay matches the stored hash.
+- **Quick battle:** plays the arena with no wallet. Each turn is one `Simulate` query; the client animates the events the chain returns. One `Record` transaction stores the finished battle. A battle's link holds its seed and moves, so anyone who opens it sees the same battle.
+- **Season world:** the live map, standings, a countdown to the next epoch, and every resolved turn as a replay with a shareable link. Players join and play through Adena. Orders are hashed in the browser (the same hash as `commit.Hash`) and kept in local storage until the next epoch reveals them.
+- **No WebGL:** a flat canvas map with the same animations, also available from a switch on the map.
+
+The client never simulates a turn. It decodes the world's packed bytes and applies the chain's events in order. The tests check, on turns captured from a chain, that this gives exactly the world the chain reports.
+
+```sh
+cd web
+npm install
+npm run dev     # http://localhost:5173, reads Onyx
+npm test
+npm run build   # static files in web/dist, for Vercel or any static host
+```
+
+To use a local gnodev, copy `.env.example` to `.env.development.local`. `npm run capture -- <rpc>` refreshes the test fixtures from a chain.
 
 ## Balance
 

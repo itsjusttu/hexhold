@@ -1,0 +1,78 @@
+// Typed reads of the Hexhold realms, all free queries.
+
+import { config } from "../config.ts";
+import type { GameEvent } from "../game/events.ts";
+import { Rpc, quote } from "./rpc.ts";
+
+export const rpc = new Rpc(config.rpc);
+
+export interface WorldPlayer {
+  player: number;
+  name: string;
+  bot: boolean;
+  address: string;
+  seen: number;
+  hexes: number;
+  gold: number;
+  income: number;
+  upkeep: number;
+  score: number;
+  shield: number;
+}
+
+export interface WorldStatus {
+  season: number;
+  scope: string;
+  start: number; // unix seconds
+  epochSeconds: number;
+  turns: number;
+  open: number; // the epoch open for orders
+  resolved: number;
+  resolving: boolean;
+  shield: number;
+  players: WorldPlayer[];
+}
+
+export interface WorldReplay {
+  turn: number;
+  hash: string;
+  matches: boolean; // the recomputed world matches the stored hash
+  seed: string;
+  orders: Record<string, string>;
+  forfeits: number[];
+  before: string;
+  events: GameEvent[];
+}
+
+export const world = {
+  status: () => rpc.json<WorldStatus>(config.world, "Status()"),
+  state: () => rpc.eval(config.world, "State()"),
+  replay: (turn: number) => rpc.json<WorldReplay>(config.world, `Replay(${turn})`),
+};
+
+export interface ArenaPlayer {
+  player: number;
+  hexes: number;
+  gold: number;
+  score: number;
+}
+
+export interface ArenaTurn {
+  seed: string;
+  turn: number;
+  turns: number;
+  over: boolean;
+  rank: number;
+  players: ArenaPlayer[];
+  after: string;
+  before?: string;
+  events: GameEvent[];
+  suggest?: string;
+}
+
+export const arena = {
+  simulate: (seed: string, moves: string) => rpc.json<ArenaTurn>(config.arena, `Simulate(${quote(seed)}, ${quote(moves)})`),
+};
+
+// nextEpoch is when the open epoch ends, in unix seconds.
+export const nextEpoch = (s: WorldStatus): number => s.start + s.open * s.epochSeconds;
