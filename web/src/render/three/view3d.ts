@@ -8,11 +8,13 @@ import type { Army, Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
 import type { BoardView, PlanMark } from "../view.ts";
 import { building, heights, mat, palette, playerColor, scenery, troops } from "./models.ts";
+import { Sea } from "./water.ts";
 
 const capHeight = 0.07;
-const seaLevel = -0.2;
 const buildingSpot = new THREE.Vector2(0, -0.3);
 const troopSpot = new THREE.Vector2(0, 0.36);
+// Bands this big always show their number; smaller ones only on hover.
+const bigBand = 15;
 
 interface Band {
   key: string; // owner and units, to know when to rebuild
@@ -50,7 +52,7 @@ export class ThreeView implements BoardView {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 400);
   private readonly controls: OrbitControls;
-  private readonly sun = new THREE.DirectionalLight(0xfff0d8, 2.6);
+  private readonly sun = new THREE.DirectionalLight(0xffe2b5, 3.1);
   private readonly anim = new Animator();
   private readonly timer = new THREE.Timer();
   private readonly ray = new THREE.Raycaster();
@@ -64,8 +66,7 @@ export class ThreeView implements BoardView {
   private columns?: THREE.InstancedMesh;
   private caps?: THREE.InstancedMesh;
   private borders?: THREE.InstancedMesh;
-  private sea?: THREE.Mesh;
-  private seaBase?: Float32Array;
+  private sea?: Sea;
   private armies = new Map<string, { army: Army; band: Band }>();
   private plan = new THREE.Group();
   private planLabels: CSS2DObject[] = [];
@@ -84,7 +85,7 @@ export class ThreeView implements BoardView {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMappingExposure = 1.1;
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.domElement.className = "board-canvas";
@@ -102,9 +103,11 @@ export class ThreeView implements BoardView {
     this.controls.screenSpacePanning = false;
     this.controls.autoRotateSpeed = 0.35;
 
-    this.scene.add(new THREE.HemisphereLight(0xdcefff, 0x6e5a3c, 1.25));
+    // A warm low sun and a cool sky fill: long soft shadows, readable shapes.
+    this.scene.add(new THREE.HemisphereLight(0xc4e4ff, 0x5c4a33, 1.05));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.radius = 3;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
     this.scene.add(this.sun, this.sun.target);
@@ -216,15 +219,10 @@ export class ThreeView implements BoardView {
 
     // The sea and the light are sized to the map.
     const extent = Math.sqrt(3) * (board.radius + 1);
-    const seaGeo = new THREE.PlaneGeometry(extent * 9, extent * 9, 70, 70).rotateX(-Math.PI / 2);
-    this.seaBase = Float32Array.from(seaGeo.attributes.position.array as Float32Array);
-    this.sea = new THREE.Mesh(
-      seaGeo,
-      new THREE.MeshStandardMaterial({ color: palette.sea, flatShading: true, roughness: 0.3, metalness: 0.05 }),
-    );
-    this.sea.position.y = seaLevel;
-    this.sea.receiveShadow = true;
-    this.island.add(this.sea);
+    const shore: [number, number][] = [];
+    for (let i = 0; i < n; i++) if (g.neighbors(i).length < 6) shore.push(g.position(i));
+    this.sea = new Sea(1.6 * board.radius + 1, shore);
+    this.island.add(this.sea.group);
 
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -extent * 1.2;
@@ -232,11 +230,13 @@ export class ThreeView implements BoardView {
     cam.near = 1;
     cam.far = extent * 6;
     cam.updateProjectionMatrix();
-    this.sun.position.set(-extent * 0.9, extent * 2.2, extent * 1.2);
+    this.sun.position.set(-extent * 1.3, extent * 1.7, extent * 0.8);
     this.frameCamera();
   }
 
   private clearIsland(): void {
+    this.sea?.dispose();
+    this.sea = undefined;
     for (const h of this.hexes) {
       if (h.band) h.band.label.element.remove();
     }
@@ -276,7 +276,12 @@ export class ThreeView implements BoardView {
     const [x, z] = this.g!.position(i);
     if (owner > 0) {
       const c = playerColor(owner);
-      this.caps!.setColorAt(i, base.clone().lerp(c, 0.42 * blend));
+      // The owner's hue, with the terrain's lightness: red land stays red on
+      // sand and on grass, and the terrain still shows through.
+      const hue = c.getHSL({ h: 0, s: 0, l: 0 });
+      const land = base.getHSL({ h: 0, s: 0, l: 0 });
+      const tint = new THREE.Color().setHSL(hue.h, hue.s * 0.75, Math.min(0.75, land.l * 0.8 + 0.12));
+      this.caps!.setColorAt(i, base.clone().lerp(tint, blend));
       this.borders!.setColorAt(i, c);
       m.makeTranslation(x, h.top + 0.006, z);
     } else {
@@ -306,6 +311,7 @@ export class ThreeView implements BoardView {
     const obj = troops(units, color);
     const el = labelElement("troop-label", String(total(units)), color);
     el.title = unitsText(units);
+    el.hidden = total(units) < bigBand;
     const label = new CSS2DObject(el);
     label.position.set(0, 0.55, 0);
     obj.add(label);
@@ -686,7 +692,7 @@ export class ThreeView implements BoardView {
     const time = this.timer.getElapsed();
     this.anim.update(dt * 1000);
     this.controls.update();
-    this.waves(time);
+    this.sea?.update(time);
     this.island.traverse((o) => {
       if (o.userData.wave) o.rotation.y = Math.sin(time * 3 + o.id) * 0.35;
       if (o.userData.spin) o.rotation.y = time * 0.6;
@@ -698,21 +704,12 @@ export class ThreeView implements BoardView {
     this.labels.render(this.scene, this.camera);
   };
 
-  private waves(time: number): void {
-    if (!this.sea || !this.seaBase) return;
-    const pos = this.sea.geometry.attributes.position as THREE.BufferAttribute;
-    const arr = pos.array as Float32Array;
-    const base = this.seaBase;
-    for (let k = 0; k < arr.length; k += 3) {
-      const x = base[k];
-      const z = base[k + 2];
-      arr[k + 1] = Math.sin(x * 0.7 + time * 1.1) * 0.05 + Math.cos(z * 0.6 + time * 0.8) * 0.05;
-    }
-    pos.needsUpdate = true;
-  }
-
   private updateHover(): void {
     const tile = this.pointer.inside ? this.pick(this.pointer.x, this.pointer.y) : -1;
+    if (tile !== this.hovered) {
+      this.reveal(this.hovered, false);
+      this.reveal(tile, true);
+    }
     if (tile >= 0) {
       this.hover.visible = true;
       this.hover.position.copy(this.pos(tile)).setY(this.hexes[tile].top + 0.01);
@@ -723,6 +720,14 @@ export class ThreeView implements BoardView {
       this.hovered = tile;
       this.onHover(tile, this.pointer.x, this.pointer.y);
     }
+  }
+
+  // reveal shows or hides the number of a small band on hex i.
+  private reveal(i: number, on: boolean): void {
+    const band = i >= 0 ? this.hexes[i]?.band : undefined;
+    if (!band) return;
+    const el = band.label.element;
+    el.hidden = !on && Number(el.textContent) < bigBand;
   }
 
   dispose(): void {

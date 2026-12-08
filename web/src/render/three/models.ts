@@ -2,12 +2,12 @@
 // piece can take a player's colour.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Building, Terrain, type Units } from "../../game/rules.ts";
 
 export const palette = {
   top: [0x9cc463, 0x6d9c48, 0xb9ad62, 0x9b958c, 0xe6c24f, 0xc9b3e8], // by terrain
   side: [0x7b5b3c, 0x6c5235, 0x8a6d43, 0x6f6a64, 0x8b6a35, 0x77698c],
-  sea: 0x3f93b8,
   stone: 0xd9d2c3,
   darkStone: 0xa79f90,
   wood: 0x7a5130,
@@ -63,6 +63,17 @@ const geo = {
   cone8: new THREE.ConeGeometry(1, 1, 8),
   ball: new THREE.IcosahedronGeometry(1, 0),
   flag: new THREE.PlaneGeometry(1, 1, 3, 1),
+  bow: new THREE.TorusGeometry(0.08, 0.008, 4, 10, Math.PI),
+  // A swallow-tailed banner, hanging from its top left corner.
+  banner: new THREE.ShapeGeometry(
+    new THREE.Shape([
+      new THREE.Vector2(0, 0),
+      new THREE.Vector2(0.24, 0),
+      new THREE.Vector2(0.24, -0.4),
+      new THREE.Vector2(0.12, -0.3),
+      new THREE.Vector2(0, -0.4),
+    ]),
+  ),
   roof: (() => {
     // A gable roof: a triangular prism one unit long.
     const shape = new THREE.Shape([new THREE.Vector2(-0.5, 0), new THREE.Vector2(0.5, 0), new THREE.Vector2(0, 0.5)]);
@@ -103,6 +114,20 @@ function flag(color: THREE.Color, height: number): THREE.Group {
   return g;
 }
 
+// banner is a keep's standard: tall enough to find a player's home from
+// across the map.
+function banner(color: THREE.Color, height: number): THREE.Group {
+  const g = new THREE.Group();
+  const gold = mat(palette.gold, { emissive: 0x7a5200, metal: true });
+  g.add(part(geo.cyl6, mat(palette.wood), [0.02, height, 0.02], [0, height / 2, 0]));
+  g.add(part(geo.ball, gold, [0.04, 0.04, 0.04], [0, height + 0.03, 0]));
+  g.add(part(geo.box, mat(palette.wood), [0.28, 0.018, 0.018], [0.12, height - 0.05, 0]));
+  const cloth = paint(part(geo.banner, mat(color, { double: true }), [1, 1, 1], [0, height - 0.05, 0]));
+  cloth.userData.wave = true;
+  g.add(cloth);
+  return g;
+}
+
 export function building(kind: number, color: THREE.Color): THREE.Group {
   const g = new THREE.Group();
   const stone = mat(palette.stone);
@@ -116,9 +141,9 @@ export function building(kind: number, color: THREE.Color): THREE.Group {
         g.add(part(geo.cyl8, stone, [0.08, 0.44, 0.08], [x * 0.25, 0.22, z * 0.25]));
         g.add(paint(part(geo.cone8, roof, [0.1, 0.16, 0.1], [x * 0.25, 0.52, z * 0.25])));
       }
-      const f = flag(color, 0.45);
-      f.position.set(0, 0.7, 0);
-      g.add(f);
+      const b = banner(color, 0.95);
+      b.position.set(0, 0.5, 0);
+      g.add(b);
       break;
     }
     case Building.Farm: {
@@ -148,19 +173,61 @@ export function building(kind: number, color: THREE.Color): THREE.Group {
   return g;
 }
 
-// troops is a little band: one figure for each class present, on a disc in
-// the owner's colour.
+// troops is a band standing on a disc in the owner's colour: a few figures
+// of each class present, more for a bigger army, so its size reads at a
+// glance. The band is baked into one mesh, so a full map costs a few dozen
+// draw calls, not thousands.
 export function troops(units: Units, color: THREE.Color): THREE.Group {
+  const counts = figures(units);
+  const key = `${counts.join(",")}|${color.getHexString()}`;
+  let geometry = bands.get(key);
+  if (!geometry) {
+    geometry = bake(formation(counts, color));
+    bands.set(key, geometry);
+  }
+  const mesh = new THREE.Mesh(geometry, bandMaterial);
+  mesh.scale.setScalar(1.25);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   const g = new THREE.Group();
-  g.add(paint(part(geo.cyl8, mat(color), [0.3, 0.05, 0.3], [0, 0.025, 0])));
-  const present = [0, 1, 2].filter((c) => units[c] > 0);
-  const spots: [number, number][] =
-    present.length === 1 ? [[0, 0]] : present.length === 2 ? [[-0.11, 0], [0.11, 0]] : [[-0.13, 0.07], [0.13, 0.07], [0, -0.1]];
-  present.forEach((c, k) => {
+  g.add(mesh);
+  return g;
+}
+
+const bands = new Map<string, THREE.BufferGeometry>();
+const bandMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.8 });
+
+// figures says how many figures stand for each class: about one per two
+// soldiers for a small band, growing slower after that, at most 12 in all,
+// and at least one for every class present.
+export function figures(units: Units): [number, number, number] {
+  const n = units[0] + units[1] + units[2];
+  if (n === 0) return [0, 0, 0];
+  const shown = Math.min(12, n <= 4 ? n : Math.round(2 + Math.sqrt(n) * 1.6));
+  const out = units.map((u) => (u > 0 ? Math.max(1, Math.round((u / n) * shown)) : 0)) as [number, number, number];
+  while (out[0] + out[1] + out[2] > 12) out[out.indexOf(Math.max(...out))]--;
+  return out;
+}
+
+// formation lines the figures up in rows: spearmen in front, riders, then
+// archers at the back.
+function formation(counts: [number, number, number], color: THREE.Color): THREE.Group {
+  const g = new THREE.Group();
+  const all = counts.flatMap((n, c) => Array<number>(n).fill(c));
+  const perRow = all.length <= 4 ? all.length : all.length <= 9 ? 3 : 4;
+  const rows = Math.ceil(all.length / perRow);
+  const dx = 0.13;
+  const dz = 0.13;
+  all.forEach((c, k) => {
+    const row = Math.floor(k / perRow);
+    const inRow = Math.min(perRow, all.length - row * perRow);
+    const col = k - row * perRow;
     const f = figure(c, color);
-    f.position.set(spots[k][0], 0.05, spots[k][1]);
+    f.position.set((col - (inRow - 1) / 2) * dx + (row % 2) * 0.03, 0.05, (row - (rows - 1) / 2) * dz * -1);
     g.add(f);
   });
+  const radius = Math.max(0.2, Math.hypot((perRow - 1) * dx, (rows - 1) * dz) / 2 + 0.11);
+  g.add(part(geo.cyl8, mat(color), [radius, 0.05, radius], [0, 0.025, 0]));
   return g;
 }
 
@@ -173,22 +240,44 @@ function figure(cls: number, color: THREE.Color): THREE.Group {
     g.add(part(geo.box, mat(0x7b5236), [0.2, 0.09, 0.08], [0, 0.1, 0]));
     g.add(part(geo.box, mat(0x7b5236), [0.06, 0.1, 0.06], [0.1, 0.17, 0]));
     for (const x of [-0.07, 0.07]) for (const z of [-0.025, 0.025]) g.add(part(geo.box, mat(0x5d3d27), [0.025, 0.07, 0.025], [x, 0.035, z]));
-    g.add(paint(part(geo.cone6, body, [0.05, 0.12, 0.05], [-0.01, 0.2, 0])));
+    g.add(part(geo.cone6, body, [0.05, 0.12, 0.05], [-0.01, 0.2, 0]));
     g.add(part(geo.ball, skin, [0.035, 0.035, 0.035], [-0.01, 0.28, 0]));
     return g;
   }
-  g.add(paint(part(geo.cone6, body, [0.06, 0.18, 0.06], [0, 0.09, 0])));
+  g.add(part(geo.cone6, body, [0.06, 0.18, 0.06], [0, 0.09, 0]));
   g.add(part(geo.ball, skin, [0.04, 0.04, 0.04], [0, 0.21, 0]));
   if (cls === 0) {
     g.add(part(geo.cyl6, mat(palette.wood), [0.008, 0.34, 0.008], [0.06, 0.17, 0]));
     g.add(part(geo.cone4, mat(0xcfd6dc, { metal: true }), [0.02, 0.05, 0.02], [0.06, 0.36, 0]));
   } else {
-    const bow = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.008, 4, 10, Math.PI), mat(palette.wood));
+    const bow = new THREE.Mesh(geo.bow, mat(palette.wood));
     bow.position.set(0.06, 0.14, 0);
     bow.rotation.set(0, Math.PI / 2, Math.PI / 2);
     g.add(bow);
   }
   return g;
+}
+
+// bake merges a group of meshes into one geometry, with each part's colour
+// in its vertices.
+function bake(group: THREE.Group): THREE.BufferGeometry {
+  group.updateMatrixWorld(true);
+  const parts: THREE.BufferGeometry[] = [];
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const source = o.geometry as THREE.BufferGeometry;
+    const g = source.index ? source.toNonIndexed() : source.clone();
+    for (const name of Object.keys(g.attributes)) if (name !== "position") g.deleteAttribute(name);
+    g.applyMatrix4(o.matrixWorld);
+    const c = (o.material as THREE.MeshStandardMaterial).color;
+    const colors = new Float32Array(g.attributes.position.count * 3);
+    for (let k = 0; k < colors.length; k += 3) c.toArray(colors, k);
+    g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+    parts.push(g);
+  });
+  const merged = mergeGeometries(parts)!;
+  for (const g of parts) g.dispose();
+  return merged;
 }
 
 // Terrain props, placed with a little deterministic jitter.
