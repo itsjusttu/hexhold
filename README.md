@@ -105,7 +105,7 @@ How the live world is kept running:
 | Part | Where | What it does |
 |---|---|---|
 | Main keeper | a $5 VPS, as a systemd service that restarts itself ([setup](keeper/deploy/VPS.md)) | cranks as soon as a turn is due; warns in its log when a watched balance is low |
-| Backup keeper | [GitHub Actions](.github/workflows/keeper-backup.yml), every 30 minutes, its own low-value key | cranks only when a turn is one epoch overdue, so turns still resolve if the VPS is down, a little late |
+| Backup keeper | [GitHub Actions](.github/workflows/keeper-backup.yml), every hour (every 30 minutes once the repository is public), its own low-value key | cranks only when a turn is one epoch overdue, so turns still resolve if the VPS is down, a little late |
 | Balance check | [GitHub Actions](.github/workflows/balances.yml), every 6 hours | fails, and so emails the owner, when the deployer or a keeper key runs low |
 
 Anyone else can crank too: `Crank` is public and costs only gas.

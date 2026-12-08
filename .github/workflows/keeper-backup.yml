@@ -5,7 +5,9 @@ name: keeper backup
 
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    # Hourly while the repository is private (Actions minutes are limited);
+    # "7,37 * * * *" once it is public.
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 permissions:
