@@ -214,8 +214,8 @@ export function figures(units: Units): [number, number, number] {
 function formation(counts: [number, number, number], color: THREE.Color): THREE.Group {
   const g = new THREE.Group();
   const all = counts.flatMap((n, c) => Array<number>(n).fill(c));
-  const perRow = all.length <= 4 ? all.length : all.length <= 9 ? 3 : 4;
-  const rows = Math.ceil(all.length / perRow);
+  const perRow = all.length <= 4 ? Math.max(1, all.length) : all.length <= 9 ? 3 : 4;
+  const rows = Math.max(1, Math.ceil(all.length / perRow));
   const dx = 0.13;
   const dz = 0.13;
   all.forEach((c, k) => {

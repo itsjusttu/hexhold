@@ -1,7 +1,7 @@
 // Playing a turn back: the board animates step by step while the log fills
 // in, with speed and skip controls.
 
-import { steps, type GameEvent, type Names } from "../game/events.ts";
+import { isFight, steps, type GameEvent, type Names } from "../game/events.ts";
 import { playerColor } from "../game/rules.ts";
 import { story } from "../game/story.ts";
 import type { Board } from "../game/world.ts";
@@ -70,14 +70,20 @@ export class TurnPlayer {
     this.board.show(before);
     const list = steps(before, events);
     if (list.length === 0) this.log.note("A quiet turn: nobody did anything.");
+    let close = false;
     for (const step of list) {
       this.log.add(step.events, names);
       // Read the view at every step: switching between 3D and flat replaces it.
       const view = this.board.view;
-      if (this.follow && step.tile >= 0) view.focus(step.tile);
+      const fight = step.events.some(isFight);
+      if (fight) view.closeUp(step.tile);
+      else if (close) view.overview();
+      else if (this.follow && step.tile >= 0) view.focus(step.tile);
+      close = fight;
       await view.play(step);
       this.board.track(step.after);
     }
+    this.board.view.overview();
     this.board.view.instant = false;
     this.board.show(after ?? (list.length ? list[list.length - 1].after : before));
     this.playing = false;

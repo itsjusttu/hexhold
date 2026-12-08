@@ -76,7 +76,9 @@ export class ThreeView implements BoardView {
   private board?: Board;
   private hovered = -1;
   private pointer = { x: 0, y: 0, inside: false, downX: 0, downY: 0 };
-  private focusTween = 0;
+  private cameraMove = 0; // the latest camera glide; older ones stop
+  private manual = false; // the person moved the camera during this turn
+  private home = { target: new THREE.Vector3(), distance: 1 };
   private insets = { left: 0, right: 0 };
   private visibleAspect = 1;
 
@@ -102,6 +104,10 @@ export class ThreeView implements BoardView {
     this.controls.minPolarAngle = 0.25;
     this.controls.screenSpacePanning = false;
     this.controls.autoRotateSpeed = 0.35;
+    this.controls.addEventListener("start", () => {
+      this.manual = true;
+      this.cameraMove++;
+    });
 
     // A warm low sun and a cool sky fill: long soft shadows, readable shapes.
     this.scene.add(new THREE.HemisphereLight(0xc4e4ff, 0x5c4a33, 1.05));
@@ -179,6 +185,7 @@ export class ThreeView implements BoardView {
   private build(board: Board): void {
     const key = `${board.radius}:${board.tiles.map((t) => t.terrain).join("")}`;
     if (key === this.terrainKey) return;
+    const first = this.terrainKey === "";
     this.terrainKey = key;
     this.clearIsland();
     const g = (this.g = grid(board.radius));
@@ -232,6 +239,39 @@ export class ThreeView implements BoardView {
     cam.updateProjectionMatrix();
     this.sun.position.set(-extent * 1.3, extent * 1.7, extent * 0.8);
     this.frameCamera();
+    if (first) this.flyIn();
+  }
+
+  // flyIn swings the camera down onto the island from high up and to the
+  // side. It runs on the page clock, not the turn clock: Skip and the speed
+  // buttons leave it alone.
+  private flyIn(): void {
+    const target = this.controls.target.clone();
+    const offset = this.camera.position.clone().sub(target);
+    const up = new THREE.Vector3(0, 1, 0);
+    // at places the camera a fraction f of the way back out along the swing.
+    const at = (f: number) => {
+      const scale = 1 + 0.5 * f;
+      this.camera.position
+        .copy(offset)
+        .applyAxisAngle(up, 1.1 * f)
+        .multiplyScalar(scale)
+        .add(target)
+        .setY(target.y + offset.y * scale + offset.length() * 0.45 * f);
+    };
+    const id = ++this.cameraMove;
+    // The clock starts at the first frame drawn: compiling shaders for the
+    // new island can take a moment, and the flight should not be over by then.
+    let began = -1;
+    at(1);
+    const step = () => {
+      if (id !== this.cameraMove) return;
+      if (began < 0) began = performance.now();
+      const k = Math.min(1, (performance.now() - began) / 2400);
+      at(1 - ease.inOut(k));
+      if (k < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   private clearIsland(): void {
@@ -256,6 +296,7 @@ export class ThreeView implements BoardView {
     const elev = 0.95;
     this.camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
     this.controls.target.set(0, 0, 0.2);
+    this.home = { target: this.controls.target.clone(), distance: dist };
     this.controls.minDistance = bound * 0.6;
     this.controls.maxDistance = dist * 1.8;
     this.camera.far = dist * 6;
@@ -637,15 +678,36 @@ export class ThreeView implements BoardView {
   // on a big map without losing the overview.
   focus(tile: number): void {
     if (!this.g || tile < 0) return;
-    const from = this.controls.target.clone();
-    const to = this.pos(tile).setY(0).multiplyScalar(0.45);
-    const id = ++this.focusTween;
-    void this.anim.tween(700, (k) => {
-      if (id !== this.focusTween) return;
-      const next = from.clone().lerp(to, k);
-      const delta = next.clone().sub(this.controls.target);
-      this.controls.target.add(delta);
-      this.camera.position.add(delta);
+    const target = this.pos(tile).setY(0).multiplyScalar(0.45);
+    this.glide(target, this.camera.position.distanceTo(this.controls.target), 700);
+  }
+
+  // closeUp brings the camera in on a fight, unless the person is steering.
+  closeUp(tile: number): void {
+    if (!this.g || tile < 0 || this.manual) return;
+    this.glide(this.pos(tile).setY(0), Math.max(this.controls.minDistance, this.home.distance * 0.55), 650);
+  }
+
+  // overview pulls back to the whole map after a turn. If the person moved
+  // the camera, it stays where they left it.
+  overview(): void {
+    if (this.manual) {
+      this.manual = false;
+      return;
+    }
+    this.glide(this.home.target, this.home.distance, 800);
+  }
+
+  // glide moves the camera's aim and distance, keeping its direction.
+  private glide(target: THREE.Vector3, distance: number, ms: number): void {
+    const fromTarget = this.controls.target.clone();
+    const fromDistance = this.camera.position.distanceTo(fromTarget);
+    const id = ++this.cameraMove;
+    void this.anim.tween(ms, (k) => {
+      if (id !== this.cameraMove) return;
+      const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+      this.controls.target.lerpVectors(fromTarget, target, k);
+      this.camera.position.copy(this.controls.target).addScaledVector(dir, fromDistance + (distance - fromDistance) * k);
     });
   }
 

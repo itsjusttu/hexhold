@@ -25,7 +25,11 @@ export interface BoardView {
   setAutoRotate(on: boolean): void;
   // setInsets keeps the map clear of panels covering the left and right.
   setInsets(left: number, right: number): void;
+  // focus aims the camera towards a hex; closeUp moves in on a fight there,
+  // and overview pulls back to the whole map.
   focus(tile: number): void;
+  closeUp(tile: number): void;
+  overview(): void;
   onPick: (tile: number) => void;
   onHover: (tile: number, x: number, y: number) => void;
   dispose(): void;

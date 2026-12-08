@@ -34,7 +34,7 @@ export class Sea {
 
   private water(size: number, coast: number): THREE.Mesh {
     const geo = new THREE.PlaneGeometry(size, size, 90, 90).rotateX(-Math.PI / 2);
-    const material = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.25, metalness: 0.05, transparent: true });
+    const material = new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.42, metalness: 0.05, transparent: true });
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = this.time;
       shader.uniforms.uCoast = { value: coast };

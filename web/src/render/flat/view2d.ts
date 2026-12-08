@@ -217,6 +217,8 @@ export class FlatView implements BoardView {
   }
 
   focus(): void {}
+  closeUp(): void {}
+  overview(): void {}
 
   // ---- geometry ----
 

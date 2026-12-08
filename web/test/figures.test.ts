@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { figures } from "../src/render/three/models.ts";
+import * as THREE from "three";
+import { figures, troops } from "../src/render/three/models.ts";
 
 describe("unit stacks", () => {
   const sum = (f: number[]) => f.reduce((a, b) => a + b, 0);
@@ -24,5 +25,12 @@ describe("unit stacks", () => {
     expect(f[1]).toBe(1);
     expect(f[2]).toBe(1);
     expect(sum(f)).toBeLessThanOrEqual(12);
+  });
+
+  it("draws an empty band as a plain disc", () => {
+    const mesh = troops([0, 0, 0], new THREE.Color(0xff0000)).children[0] as THREE.Mesh;
+    const pos = mesh.geometry.attributes.position.array as Float32Array;
+    expect(pos.length).toBeGreaterThan(0);
+    expect(pos.every((v) => Number.isFinite(v))).toBe(true);
   });
 });
