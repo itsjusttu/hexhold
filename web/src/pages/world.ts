@@ -4,6 +4,7 @@
 
 import { commitment, newSalt } from "../chain/commit.ts";
 import { nextEpoch, world, type WorldPlayer, type WorldReplay, type WorldStatus } from "../chain/realms.ts";
+import { ChainError } from "../chain/rpc.ts";
 import { address, call, connect, hasWallet, onAccount, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
 import { format } from "../game/orders.ts";
@@ -317,7 +318,23 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     renderSeat(true);
   });
 
-  await refresh();
+  try {
+    await refresh();
+  } catch (err) {
+    stopAccount();
+    host.dispose();
+    if (!(err instanceof ChainError && err.missing)) throw err;
+    replace(
+      root,
+      h(
+        "div.fatal",
+        h("h2", "The season world is not live yet"),
+        h("p.muted", `Its realm is waiting for activation on ${config.chainName}. Quick battles work now and use the same engine.`),
+        h("a.button.primary", { href: "#/arena" }, "Play a quick battle"),
+      ),
+    );
+    return () => {};
+  }
   const clockTimer = window.setInterval(tick, 1000);
   const pollTimer = window.setInterval(() => {
     if (alive && !busy) void refresh();

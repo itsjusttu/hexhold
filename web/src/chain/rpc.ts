@@ -1,6 +1,14 @@
 // Free reads straight from a gno.land RPC node: no backend, no database.
 
-export class ChainError extends Error {}
+export class ChainError extends Error {
+  // missing is set when the realm or package is not live on this chain.
+  readonly missing: boolean;
+
+  constructor(message: string, missing = false) {
+    super(message);
+    this.missing = missing;
+  }
+}
 
 export class Rpc {
   readonly url: string;
@@ -25,7 +33,10 @@ export class Rpc {
     const body = await res.json();
     const out = body.result?.response?.ResponseBase;
     if (!out) throw new ChainError(body.error?.message ?? "The node sent no answer");
-    if (out.Error) throw new ChainError(cleanLog(out.Log) || "The query failed");
+    if (out.Error) {
+      const log: string = out.Log ?? "";
+      throw new ChainError(cleanLog(log) || "The query failed", /package not found/.test(log));
+    }
     return fromBase64(out.Data ?? "");
   }
 
@@ -86,11 +97,11 @@ function unquote(s: string): string {
   });
 }
 
-// cleanLog keeps the useful line of a VM error log.
-function cleanLog(log: string | undefined): string {
-  if (!log) return "";
-  const line = log.split("\n").find((l) => l.trim() !== "") ?? "";
-  return line.replace(/^.*?panic: /, "").trim().slice(0, 300);
+// cleanLog keeps the useful line of a VM error log: a panic message, or the
+// message of the first trace line ("errors.go:89 - package not found: ...").
+function cleanLog(log: string): string {
+  const m = /panic: ([^\n]+)/.exec(log) ?? /^\s*\d+\s+\S+:\d+ - ([^\n]+)/m.exec(log) ?? /^Data: ([^\n]+)/m.exec(log);
+  return (m?.[1] ?? "").trim().slice(0, 300);
 }
 
 function toBase64(s: string): string {

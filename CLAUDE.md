@@ -94,7 +94,7 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 - Gno v1.8.1 (Onyx runs v1.8.1-rc.1, same code).
 - Gas price 1 ugnot per 1000 gas, block max gas 3B, block time about 3.5 s.
 - Storage deposit 100 ugnot per byte: keep state compact.
-- Onyx code submission policy is `inert`: addpkg parks a package until an approver enables it (poll `vm/qpkgmeta_json`). Packages are immutable, so each redeploy needs a new path. Leave test files out of uploads to save gas.
+- Onyx code submission policy is `inert`: addpkg parks a package until an approver enables it (poll `vm/qpkgmeta_json`). The approver is the gpao bot (`contribs/gpao`): it pays a flat 0.1 GNOT fee per enable, so an enable may ask for at most 100M gas, and it asks for the simulated gas plus 20%. The enable runs the package's `init` and is charged to it, so keep deploy gas (as on gnodev) under about 80M; a realm's `init` must stay light. world/v2 (245M, because `init` built the first season) is stuck for this reason; the same code without that `init` work costs 64.7M. Packages are immutable, so each redeploy needs a new path. Leave test files out of uploads to save gas.
 - A new Adena account needs one outgoing tx before fee estimation works. Adena's default fee is below the Onyx minimum, so the client sets gas and fee.
 
 ## Toolchain
