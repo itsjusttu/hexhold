@@ -11,7 +11,8 @@
   --ok: #4fd18f;
   --error: #ff7070;
   --warn: #ffc95c;
-  --radius: 14px;
+  --radius: 16px;
+  --frame: rgba(242, 184, 75, 0.3);
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
   --top: 56px;
   color-scheme: dark;
@@ -90,10 +91,11 @@ a.button {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 14px;
-  border: 1px solid var(--line);
+  padding: 9px 15px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.07);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.04));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 2px 0 rgba(0, 0, 0, 0.35);
   color: var(--text);
   font: 600 14px system-ui, sans-serif;
   cursor: pointer;
@@ -106,7 +108,8 @@ a.button:hover {
   text-decoration: none;
 }
 button:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 button:disabled {
   opacity: 0.42;
@@ -116,17 +119,21 @@ button:disabled {
 a.button.primary {
   background: linear-gradient(180deg, var(--accent-hi), var(--accent));
   color: var(--ink);
-  border-color: transparent;
-  box-shadow: 0 4px 18px rgba(242, 184, 75, 0.28);
+  border-color: #ffe7a8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 3px 0 #a46f18, 0 8px 22px rgba(242, 184, 75, 0.3);
+}
+.primary:active:not(:disabled) {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 1px 0 #a46f18;
 }
 .primary:hover:not(:disabled),
 a.button.primary:hover {
   background: linear-gradient(180deg, #ffe09a, var(--accent-hi));
 }
 .big {
-  padding: 12px 22px;
-  font-size: 16px;
+  padding: 13px 24px;
   border-radius: 12px;
+  font: 700 18px var(--serif);
+  letter-spacing: 0.03em;
 }
 .small {
   padding: 4px 9px;
@@ -138,6 +145,7 @@ button.small {
   border-radius: 8px;
 }
 .chip {
+  box-shadow: none;
   padding: 3px 10px;
   font-size: 12px;
   border-radius: 999px;
@@ -149,6 +157,7 @@ button.small {
 .link {
   background: none;
   border: none;
+  box-shadow: none;
   padding: 0 4px;
   color: var(--accent-hi);
   font-weight: 500;
@@ -162,6 +171,7 @@ button.small {
   padding: 0 7px;
   border: none;
   background: none;
+  box-shadow: none;
   color: var(--muted);
   font-size: 18px;
   line-height: 1;
@@ -346,26 +356,39 @@ main {
 
 /* ---- panels ---- */
 
+/* Panels read as framed game boards: a gilt edge, a lit top, deep shadow. */
 .panel {
   position: absolute;
   z-index: 2;
   top: 16px;
   max-height: calc(100% - 32px);
-  width: 330px;
-  padding: 16px;
+  width: 360px;
+  padding: 18px 20px 20px;
   overflow: auto;
   border-radius: var(--radius);
-  background: var(--panel);
+  background: linear-gradient(180deg, rgba(31, 42, 57, 0.93), rgba(13, 19, 28, 0.93));
   backdrop-filter: blur(14px);
-  border: 1px solid var(--line);
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--frame);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 50px rgba(0, 0, 0, 0.45);
+  font-size: 15px;
+}
+.panel::before {
+  content: "";
+  position: absolute;
+  inset: 0 18% auto;
+  height: 2px;
+  background: linear-gradient(90deg, transparent, var(--accent), transparent);
+  opacity: 0.8;
 }
 .panel.left {
   left: 16px;
 }
 .panel.right {
   right: 16px;
-  width: 360px;
+  width: 380px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -376,21 +399,34 @@ main {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 6px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  background: linear-gradient(90deg, var(--frame), transparent) bottom / 100% 1px no-repeat;
+}
+.panel-head h2 {
+  font-size: 28px;
+  color: var(--accent-hi);
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.5);
+}
+.panel-head h3 {
+  font-size: 21px;
+  color: var(--accent-hi);
 }
 .panel-sub {
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
   width: 100%;
 }
 .panel-actions:empty {
   display: none;
 }
 
+/* Standings: one plaque per player, edged in their colour. */
 .scores table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
+  border-collapse: separate;
+  border-spacing: 0 4px;
+  font-size: 15px;
 }
 .scores th {
   color: var(--muted);
@@ -402,9 +438,27 @@ main {
   padding: 0 6px 4px;
 }
 .scores td {
-  padding: 5px 6px;
+  padding: 7px 8px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.04);
+}
+.scores td:first-child {
+  border-radius: 9px 0 0 9px;
+  box-shadow: inset 4px 0 0 var(--c, transparent);
+  padding-left: 12px;
+}
+.scores td:last-child {
+  border-radius: 0 9px 9px 0;
+}
+.scores td b {
+  font: 700 19px var(--serif);
+  color: var(--accent-hi);
+}
+.scores .rank {
+  color: var(--muted);
+  font-weight: 700;
+  width: 26px;
 }
 .scores td:nth-child(1),
 .scores td:nth-child(2),
@@ -413,13 +467,8 @@ main {
   text-align: left;
 }
 .scores tr.me td {
-  background: rgba(242, 184, 75, 0.13);
-}
-.scores tr.me td:first-child {
-  border-radius: 8px 0 0 8px;
-}
-.scores tr.me td:last-child {
-  border-radius: 0 8px 8px 0;
+  background: rgba(242, 184, 75, 0.16);
+  font-weight: 700;
 }
 .badge {
   margin-left: 4px;
@@ -430,9 +479,9 @@ main {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  margin: 14px 0 6px;
-  color: var(--muted);
-  font-size: 11px;
+  margin: 16px 0 8px;
+  color: var(--accent);
+  font-size: 12px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -441,7 +490,7 @@ main {
   color: var(--accent-hi);
   text-transform: none;
   letter-spacing: 0;
-  font-size: 12px;
+  font-size: 14px;
 }
 .row {
   display: flex;
@@ -497,7 +546,7 @@ main {
 .planned ol {
   margin: 0;
   padding-left: 20px;
-  font-size: 13px;
+  font-size: 14px;
 }
 .planned li {
   padding: 2px 0;
@@ -509,7 +558,7 @@ main {
 .turn-actions {
   display: flex;
   gap: 8px;
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .turn-actions .primary {
   flex: 1;
@@ -518,7 +567,7 @@ main {
   min-height: 20px;
   margin-top: 10px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .speed {
@@ -539,9 +588,9 @@ main {
   overflow: auto;
 }
 .log li {
-  padding: 5px 8px;
-  border-radius: 8px;
-  font-size: 13px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  font-size: 14px;
 }
 .log-line {
   display: flex;
@@ -586,7 +635,7 @@ main {
 }
 .log-title {
   color: var(--accent-hi);
-  font: 700 15px var(--serif);
+  font: 700 18px var(--serif);
 }
 .log-empty,
 .log-note {

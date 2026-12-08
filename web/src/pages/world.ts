@@ -134,8 +134,8 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
           ...top.map((p) =>
             h(
               "tr",
-              { class: p === mine ? "me" : undefined },
-              h("td.muted", rows.indexOf(p) + 1),
+              { class: p === mine ? "me" : undefined, style: `--c: ${playerColor(p.player)}` },
+              h("td.rank", rows.indexOf(p) + 1),
               h("td", dot(playerColor(p.player)), names(p.player), p.shield > 0 ? h("span.badge", { title: "Newcomer shield" }, "◇") : null),
               h("td", p.hexes),
               h("td", h("b", p.score)),

@@ -80,13 +80,14 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       scores,
       h(
         "table",
-        h("thead", h("tr", h("th", ""), h("th", "Hexes"), h("th", "Gold"), h("th", "Score"))),
+        h("thead", h("tr", h("th", "#"), h("th", ""), h("th", "Hexes"), h("th", "Gold"), h("th", "Score"))),
         h(
           "tbody",
-          ...rows.map((p) =>
+          ...rows.map((p, k) =>
             h(
               "tr",
-              { class: p.player === you ? "me" : undefined },
+              { class: p.player === you ? "me" : undefined, style: `--c: ${playerColor(p.player)}` },
+              h("td.rank", k + 1),
               h("td", dot(playerColor(p.player)), names(p.player)),
               h("td", p.hexes),
               h("td", p.gold),
