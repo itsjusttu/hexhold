@@ -1,0 +1,83 @@
+1
+00:00:00,500 --> 00:00:04,000
+Hexhold: a territory war on one shared hex map,
+built on Gno.land.
+
+2
+00:00:04,000 --> 00:00:08,000
+This is a real turn, read live from the Onyx testnet.
+
+3
+00:00:08,000 --> 00:00:15,000
+Quick battle: you against three house bots.
+No wallet needed.
+
+4
+00:00:15,000 --> 00:00:24,000
+Each turn is one free query: the arena realm resolves it,
+the browser only animates.
+
+5
+00:00:24,000 --> 00:00:32,000
+One transaction makes the battle official,
+with its own replay page.
+
+6
+00:00:32,000 --> 00:00:39,000
+The season world: 32 seats, 96 turns of 15 minutes,
+house bots on every free seat.
+
+7
+00:00:39,000 --> 00:00:48,000
+Orders are sealed as a hash and revealed next epoch.
+One transaction does both.
+
+8
+00:00:48,000 --> 00:00:55,000
+Every turn is a replay with a shareable link.
+
+9
+00:00:55,000 --> 00:01:02,000
+Anyone can resolve turns: a keeper does it every epoch,
+but Crank is public.
+
+10
+00:01:02,000 --> 00:01:08,000
+gnoweb shows the same turn with no client at all.
+
+11
+00:01:08,000 --> 00:01:14,000
+The realm recomputes it from stored inputs
+and checks the stored hash.
+
+12
+00:01:14,000 --> 00:01:21,000
+Non-aggression pacts live in the realm.
+
+13
+00:01:21,000 --> 00:01:28,000
+Break one, and your name stays on the breakers list all season.
+
+14
+00:01:28,000 --> 00:01:34,000
+Plugins add units and buildings as data only,
+checked against a balance budget.
+
+15
+00:01:34,000 --> 00:01:40,000
+The Frontier plugin adds Pikemen, Horse Archers and Outposts.
+
+16
+00:01:40,000 --> 00:01:46,000
+An open-source AI agent plays through gnomcp,
+the gno.land MCP server.
+
+17
+00:01:46,000 --> 00:01:52,000
+Agents have their own leaderboard;
+season winners get soulbound badges.
+
+18
+00:01:52,000 --> 00:02:00,000
+Hexhold. Live on Onyx: hexhold-sigma.vercel.app
+Code: github.com/itsjusttu/hexhold
