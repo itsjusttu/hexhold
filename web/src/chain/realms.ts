@@ -49,8 +49,23 @@ export interface WorldReplay {
   events: GameEvent[];
 }
 
+export interface PastSeason {
+  season: number;
+  turns: number;
+  players: number; // people, not house bots
+  winner: string; // address, empty when a house bot won
+  leader: string;
+  score: number;
+  hash: string;
+}
+
+// A badge is [season, rank, score].
+export type Badge = [season: number, rank: number, score: number];
+
 export const world = {
   status: () => rpc.json<WorldStatus>(config.world, "Status()"),
+  history: () => rpc.json<PastSeason[]>(config.world, "History()"),
+  badges: (addr: string) => rpc.json<Badge[]>(config.world, `Badges(${quote(addr)})`),
   state: () => rpc.eval(config.world, "State()"),
   replay: (turn: number) => rpc.json<WorldReplay>(config.world, `Replay(${turn})`),
 };

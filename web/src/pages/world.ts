@@ -3,7 +3,7 @@
 // kept here until they are revealed in the next epoch.
 
 import { commitment, newSalt } from "../chain/commit.ts";
-import { nextEpoch, world, type WorldPlayer, type WorldReplay, type WorldStatus } from "../chain/realms.ts";
+import { nextEpoch, world, type Badge, type PastSeason, type WorldPlayer, type WorldReplay, type WorldStatus } from "../chain/realms.ts";
 import { ChainError } from "../chain/rpc.ts";
 import { address, call, connect, hasWallet, onAccount, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
@@ -55,6 +55,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   let busy = false;
   let seatKey = "";
   let pactKey = "";
+  let honorSeason = 0;
   let lastRefresh = 0;
 
   const head = h("div.panel-sub");
@@ -62,10 +63,11 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   const standings = h("div.scores");
   const seat = h("div.seat");
   const pact = h("div.pact");
+  const honors = h("div.honors");
   const timeline = h("div.timeline");
   const verdict = h("div.verdict");
 
-  const left = h("aside.panel.left", h("div.panel-head", h("h2", "Season world"), head), countdown, standings, seat, pact);
+  const left = h("aside.panel.left", h("div.panel-head", h("h2", "Season world"), head), countdown, standings, seat, pact, honors);
   const right = h("aside.panel.right", h("div.panel-head", h("h3", "Replays"), player.controls()), timeline, verdict, log.el);
   replace(root, h("section.stage", host.el, left, right));
   host.cover(left, right);
@@ -94,6 +96,10 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     renderTimeline();
     renderSeat();
     renderPact();
+    if (status.season !== honorSeason) {
+      honorSeason = status.season;
+      void renderHonors();
+    }
     if (watching === 0 && !busy) {
       host.show(current);
       editor.render();
@@ -317,6 +323,40 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     await send(func, [String(other)], 20_000_000, done);
   }
 
+  // ---- past seasons and badges ----
+
+  const medal = (rank: number) => ["🏆", "🥈", "🥉"][rank - 1] ?? "🎖";
+
+  // renderHonors shows the last seasons and the badges of the connected
+  // address. Realms before world/v4 have neither, and show nothing.
+  async function renderHonors(): Promise<void> {
+    const who = address();
+    let past: PastSeason[] = [];
+    let mine: Badge[] = [];
+    try {
+      [past, mine] = await Promise.all([world.history(), who ? world.badges(who) : Promise.resolve([])]);
+    } catch {
+      replace(honors);
+      return;
+    }
+    if (!past.length && !mine.length) {
+      replace(honors);
+      return;
+    }
+    replace(
+      honors,
+      h("div.group-title", "Past seasons", external(gnowebUrl(config.world, "badges"), "Badges")),
+      mine.length ? h("p", "Your badges: ", ...mine.map(([season, rank, score]) => h("span.badge", { title: `Rank ${rank}, ${score} points` }, `${medal(rank)} S${season}`))) : null,
+      ...past.slice(0, 3).map((r) =>
+        h(
+          "div.pact-row",
+          h("span", external(gnowebUrl(config.world, `season/${r.season}`), `Season ${r.season}`), h("span.muted", ` · ${r.turns} turns`)),
+          h("span.muted", `won by ${r.winner === address() ? "you" : r.leader}, ${r.score} pts`),
+        ),
+      ),
+    );
+  }
+
   async function connectAndRefresh(): Promise<void> {
     if (!hasWallet()) {
       window.open("https://adena.app", "_blank", "noopener");
@@ -379,6 +419,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     renderStandings();
     renderSeat(true);
     renderPact();
+    void renderHonors();
   });
 
   try {
