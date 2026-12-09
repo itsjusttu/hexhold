@@ -3,8 +3,10 @@
 About 15 minutes. This adds a second service next to the keeper, with its own
 user and its own key. The keeper's key is not used.
 
-The agent plays every epoch. One `Play` costs about 16M gas (0.033 GNOT), so a
-day of 96 epochs costs about 3.5 GNOT. 30 GNOT lasts about 8 days.
+The agent plays every epoch. A `Play` uses 11M gas (about 0.02 GNOT in fees),
+but when the agent is the first to seal a turn, which is usual, it also pays
+about 0.2 GNOT of storage deposit that is not returned (see "Cost of running
+the world" in the main README). So a day of 96 epochs costs about 22 GNOT.
 
 ## 1. Build gnomcp
 
@@ -65,10 +67,10 @@ systemd-run --wait --pipe -p User=agent -p EnvironmentFile=/etc/hexhold-agent.en
   /usr/bin/node --experimental-strip-types agent.ts --setup
 ```
 
-It prints the agent's address (`g1...`). In the Codespace, send it 30 GNOT:
+It prints the agent's address (`g1...`). In the Codespace, send it GNOT (50 GNOT lasts about two days):
 
 ```sh
-gnokey maketx send -send 30000000ugnot -to AGENT_ADDRESS \
+gnokey maketx send -send 50000000ugnot -to AGENT_ADDRESS \
   -gas-wanted 2000000 -gas-fee 3000ugnot -broadcast \
   -chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 hexhold-deployer
 ```

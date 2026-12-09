@@ -42,7 +42,7 @@ Every rule runs on chain. A deterministic engine, written in Gno, resolves each 
 | `r/…/plugins/frontier/v1` | example plugin |
 | `r/…/agents/v1` | agent leaderboard |
 
-Everything is tested with `gno test`, including filetests that pin the gas of the heaviest operations. Real costs on Onyx: a turn's crank uses about 0.2 to 0.35 GNOT of gas; a player's `Play` costs about 0.02 GNOT.
+Everything is tested with `gno test`, including filetests that pin the gas of the heaviest operations. Measured over a whole season: a turn's crank uses 130M to 340M gas (0.13 to 0.34 GNOT), about 28 GNOT a day for the keeper; a player's `Play` uses 11M gas.
 
 ## Honest limits
 
