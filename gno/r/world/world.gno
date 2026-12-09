@@ -214,13 +214,15 @@ type result struct {
 	leader  string // the winner's name; a house bot can win too
 	score   int
 	hash    string // of the final world, which seeds the next map
+	final   string // the final world's bytes
+	owners  string // who held each seat; see season.owners
 }
 
 // next closes the season and returns the one after it, with the same
 // settings and a map drawn from the hash of this one's final state. A season
 // in which no turn was resolved is not kept.
 func (s *season) next() *season {
-	r := result{number: s.number, turns: s.resolved, hash: s.world.Hash()}
+	r := result{number: s.number, turns: s.resolved, hash: s.world.Hash(), final: string(s.world.Bytes()), owners: s.owners()}
 	for _, st := range s.seats {
 		if !st.bot() {
 			r.players++
@@ -231,6 +233,7 @@ func (s *season) next() *season {
 	}
 	if r.turns > 0 {
 		past = append(past, r)
+		s.award()
 	}
 	chain.Emit("SeasonEnded", "season", strconv.Itoa(s.number), "turns", strconv.Itoa(r.turns),
 		"winner", r.winner.String(), "hash", r.hash)

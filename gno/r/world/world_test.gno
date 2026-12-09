@@ -267,7 +267,7 @@ func TestTheSeasonRollsOver(cur realm, t *testing.T) {
 	if last.winner != alice || last.turns != 3 {
 		t.Fatalf("result %+v", last)
 	}
-	if !strings.Contains(Render(""), "Season "+strconv.Itoa(number)+": 3 turns, 1 player, won by") {
+	if !strings.Contains(Render(""), "Season "+strconv.Itoa(number)+"]("+webPath+":season/"+strconv.Itoa(number)+"): 3 turns, 1 player, won by") {
 		t.Fatal(Render(""))
 	}
 

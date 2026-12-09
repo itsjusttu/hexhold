@@ -55,7 +55,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 1956465124
+// 1956488206
 
 // Output:
 // turn 1 resolved

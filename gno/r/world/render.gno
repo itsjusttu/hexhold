@@ -58,6 +58,12 @@ func Render(path string) string {
 			view.Map(s.world, nil, true) + "\n"
 	case route == "orders":
 		return ordersPage(s, query)
+	case route == "badges":
+		return badgesPage()
+	case parts[0] == "season" && len(parts) == 2:
+		if n, err := strconv.Atoi(parts[1]); err == nil {
+			return seasonPage(n)
+		}
 	}
 	return "# Not found\n\n[Back to the map](" + webPath + ")\n"
 }
@@ -124,10 +130,10 @@ func home(s *season) string {
 	b.WriteString("Only pending orders are secret. The map, the armies and the gold of every player are public chain state.\n")
 
 	if len(past) > 0 {
-		b.WriteString("\n## Past seasons\n\n")
+		b.WriteString("\n## Past seasons\n\nThe winners keep soulbound [badges](" + webPath + ":badges).\n\n")
 		for i := len(past) - 1; i >= 0; i-- {
 			r := past[i]
-			line := "- Season " + strconv.Itoa(r.number) + ": " + view.Plural(r.turns, "turn", "turns") + ", " + view.Plural(r.players, "player", "players")
+			line := "- [Season " + strconv.Itoa(r.number) + "](" + webPath + ":season/" + strconv.Itoa(r.number) + "): " + view.Plural(r.turns, "turn", "turns") + ", " + view.Plural(r.players, "player", "players")
 			switch {
 			case r.winner != "":
 				line += ", won by `" + short(r.winner) + "` with " + strconv.Itoa(r.score) + " points"
@@ -294,6 +300,10 @@ func playerPage(s *season, p int) string {
 	} else {
 		b.WriteString("Address `" + st.owner.String() + "`, last played " + duration(time.Now().Unix()-st.seen) + " ago. " +
 			"[Write orders](" + webPath + ":orders?player=" + strconv.Itoa(p) + ")\n\n")
+		for _, bg := range badgesOf(st.owner) {
+			b.WriteString("- " + badgeLine(bg) + "\n")
+		}
+		b.WriteString("\n")
 	}
 	b.WriteString(s.relations(p))
 	b.WriteString("| Hexes | Gold | Income | Upkeep | Score | Points per epoch | Shield |\n|---:|---:|---:|---:|---:|---:|---:|\n")
