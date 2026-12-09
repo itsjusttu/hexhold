@@ -3,7 +3,7 @@
 
 import { grid } from "../game/hex.ts";
 import { cost, label, type Order } from "../game/orders.ts";
-import { Building, buildings, classes, maxOrders, recruits, Terrain, terrains, total, unitsText, type Units } from "../game/rules.ts";
+import { basicArmy, Building, buildings, classes, maxOrders, recruits, Terrain, terrains, total, unitsText, unitTypes, type Units } from "../game/rules.ts";
 import type { Board } from "../game/world.ts";
 import type { PlanMark } from "../render/view.ts";
 import type { BoardHost } from "./board.ts";
@@ -39,7 +39,11 @@ export class OrderEditor {
 
   get gold(): number {
     const p = this.board?.players[this.player - 1];
-    return (p?.gold ?? 0) - this.orders.reduce((s, o) => s + cost(o), 0);
+    return (p?.gold ?? 0) - this.orders.reduce((s, o) => s + cost(o, this.army), 0);
+  }
+
+  private get army(): Units {
+    return this.board?.players[this.player - 1]?.army ?? basicArmy;
   }
 
   // units is what stands on hex i once the planned orders before it run.
@@ -135,11 +139,12 @@ export class OrderEditor {
       parts.push(h("div.group-title", "Recruit"));
       classes.forEach((c, k) => {
         const n = this.recruitCounts[k];
-        const price = c.cost * n;
+        const u = unitTypes[this.army[k]] ?? unitTypes[k];
+        const price = u.cost * n;
         parts.push(
           h(
             "div.row",
-            h("span.cls", h("b", c.name), h("span.muted", ` ${c.attack}/${c.defense}, beat ${c.beats}`)),
+            h("span.cls", h("b", u.plugin ? u.name : c.name), h("span.muted", ` ${u.attack}/${u.defense}, beat ${c.beats}`)),
             stepper(n, 1, 99, (v) => {
               this.recruitCounts[k] = v;
               this.render();
@@ -147,7 +152,7 @@ export class OrderEditor {
             h("button.small", {
               disabled: full || price > this.gold,
               onclick: () => this.add({ kind: "R", tile: i, cls: k, count: n }),
-              title: `${c.cost} gold each`,
+              title: `${u.cost} gold each`,
             }, `+ ${price}g`),
           ),
         );
@@ -159,7 +164,7 @@ export class OrderEditor {
       parts.push(
         h(
           "div.row.wrap",
-          ...[Building.Farm, Building.Tower, Building.Barracks].map((k) =>
+          ...buildings.map((_, k) => k).filter((k) => k >= Building.Farm).map((k) =>
             h("button.small", {
               disabled: full || buildings[k].cost > this.gold || this.orders.some((o) => o.kind === "B" && o.tile === i),
               title: buildings[k].note,

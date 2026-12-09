@@ -2,7 +2,7 @@
 // each one changes the board. The client never simulates a turn: it applies
 // the chain's events in order, the way gno/p/engine/resolve.gno produced them.
 
-import { Building, buildings, classes, total, unitsText, type Units } from "./rules.ts";
+import { aBuilding, Building, classes, total, unitsText, type Units } from "./rules.ts";
 import { clone, type Army, type Board } from "./world.ts";
 
 export const Kind = {
@@ -178,7 +178,7 @@ export function describe(ev: GameEvent, name: Names): string {
     case Kind.Recruited:
       return `${who} recruited ${unitsText(ev.units)} on hex ${ev.tile} (${ev.gold} gold)`;
     case Kind.Built:
-      return `${who} built a ${buildings[ev.building]?.name.toLowerCase() ?? "building"} on hex ${ev.tile} (${ev.gold} gold)`;
+      return `${who} built ${aBuilding(ev.building)} on hex ${ev.tile} (${ev.gold} gold)`;
     case Kind.Departed:
       return `${who} sent ${unitsText(ev.units)} from hex ${ev.from} to hex ${ev.tile}`;
     case Kind.Clash: {

@@ -6,7 +6,7 @@
 //
 // separated by ";", at most eight a turn.
 
-import { buildings, classes, maxOrders, total, type Units } from "./rules.ts";
+import { aBuilding, basicArmy, buildings, classes, maxOrders, total, unitTypes, type Units } from "./rules.ts";
 
 export type Order =
   | { kind: "R"; tile: number; cls: number; count: number }
@@ -43,9 +43,10 @@ export function parse(text: string): Order[] {
 }
 
 // cost is the gold an order spends if it goes through.
-export function cost(o: Order): number {
-  if (o.kind === "R") return classes[o.cls].cost * o.count;
-  if (o.kind === "B") return buildings[o.building].cost;
+// army is the player's unit type for each class.
+export function cost(o: Order, army: Units = basicArmy): number {
+  if (o.kind === "R") return (unitTypes[army[o.cls]]?.cost ?? classes[o.cls].cost) * o.count;
+  if (o.kind === "B") return buildings[o.building]?.cost ?? 0;
   return 0;
 }
 
@@ -54,7 +55,7 @@ export function label(o: Order): string {
     case "R":
       return `Recruit ${o.count} ${o.count === 1 ? classes[o.cls].one : classes[o.cls].name.toLowerCase()} on hex ${o.tile}`;
     case "B":
-      return `Build a ${buildings[o.building].name.toLowerCase()} on hex ${o.tile}`;
+      return `Build ${aBuilding(o.building)} on hex ${o.tile}`;
     case "M":
       return `March ${total(o.units)} from hex ${o.tile} to hex ${o.to}`;
   }

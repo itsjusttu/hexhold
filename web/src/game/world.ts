@@ -21,6 +21,7 @@ export interface Player {
   upkeep: number;
   tiles: number;
   shield: number; // coming epochs in which the keep is protected
+  army: Units; // unit type id for each class
 }
 
 // An army on its way from one hex to the next, during a turn.
@@ -81,6 +82,7 @@ export function decode(data: Uint8Array): Board {
       income,
       upkeep,
       tiles,
+      army: [data[o + 18], data[o + 19], data[o + 20]],
       shield: Math.max(0, i32(o + 21) - epoch),
     });
   }

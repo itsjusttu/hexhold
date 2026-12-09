@@ -111,7 +111,7 @@ export class BoardHost {
       h("div.hexcard-title", `Hex ${tile}`, h("span.muted", ` (${q}, ${r})`)),
       h("div", h("b", terrains[t.terrain].name), h("span.muted", ` · ${terrains[t.terrain].note}`)),
       t.owner > 0 ? h("div", dot(playerColor(t.owner)), this.names(t.owner)) : h("div.muted", "Unclaimed"),
-      t.building > 0 && h("div", h("b", buildings[t.building].name), h("span.muted", ` · ${buildings[t.building].note}`)),
+      t.building > 0 && h("div", h("b", buildings[t.building]?.name ?? `Building ${t.building}`), h("span.muted", ` · ${buildings[t.building]?.note ?? ""}`)),
       total(t.units) > 0 && h("div", t.owner === 0 ? "Guards: " : "Troops: ", unitsText(t.units)),
     );
     const w = this.el.clientWidth;

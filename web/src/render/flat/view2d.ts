@@ -3,13 +3,15 @@
 
 import { Kind, winner, type GameEvent, type Step } from "../../game/events.ts";
 import { grid, type Grid } from "../../game/hex.ts";
-import { Building, playerColor, total, type Units } from "../../game/rules.ts";
+import { Building, buildings, playerColor, total, type Units } from "../../game/rules.ts";
 import type { Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
 import type { BoardView, PlanMark } from "../view.ts";
 
 const terrainFill = ["#a4c86d", "#76a352", "#c2b46c", "#9b958c", "#e8c75a", "#cdb8ea"];
-const buildingLetter = ["", "♜", "F", "T", "B"];
+const builtInLetters = ["", "♜", "F", "T", "B"];
+// A plugin building shows the first letter of its name.
+const buildingLetter = (b: number): string => builtInLetters[b] ?? buildings[b]?.name[0] ?? "?";
 
 interface Token {
   x: number;
@@ -120,7 +122,7 @@ export class FlatView implements BoardView {
     for (const ev of events) {
       if (ev.kind === Kind.Recruited) runs.push(this.float(ev.tile, `+${total(ev.units)}`, "#3fbf6f"));
       if (ev.kind === Kind.Rejected) runs.push(this.float(ev.tile, "✕", "#e5484d"));
-      if (ev.kind === Kind.Built) runs.push(this.float(ev.tile, buildingLetter[ev.building] ?? "+", "#fff"));
+      if (ev.kind === Kind.Built) runs.push(this.float(ev.tile, buildingLetter(ev.building), "#fff"));
       if (ev.kind === Kind.Departed) {
         const [sx, sy] = this.center(ev.from);
         const [ex, ey] = this.road(ev.from, ev.tile, 0.42);
@@ -321,7 +323,7 @@ export class FlatView implements BoardView {
       }
       if (t.terrain === 3) this.glyph(x, y - s * 0.1, "▲", "#5f5a54", s * 0.6);
       if (t.terrain === 5) this.glyph(x + s * 0.4, y - s * 0.35, "♛", "#8a5a00", s * 0.45);
-      if (t.building > 0) this.glyph(x, y - s * 0.3, buildingLetter[t.building] ?? "?", t.building === Building.Keep ? playerColor(t.owner) : "#3b3127", s * 0.5);
+      if (t.building > 0) this.glyph(x, y - s * 0.3, buildingLetter(t.building), t.building === Building.Keep ? playerColor(t.owner) : "#3b3127", s * 0.5);
       if (total(t.units) > 0) this.badge(x, y + s * 0.32, t.units, t.owner, 1);
     });
 

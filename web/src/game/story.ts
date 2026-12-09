@@ -3,7 +3,7 @@
 // full; fights get one short line each, with the numbers in a tooltip.
 
 import { describe, Kind, winner, type GameEvent, type Names, type Side } from "./events.ts";
-import { buildings, total, unitsText, type Units } from "./rules.ts";
+import { aBuilding, total, unitsText, type Units } from "./rules.ts";
 
 export type Mood = "" | "mine" | "won" | "lost";
 
@@ -46,7 +46,7 @@ function orders(player: number, evs: GameEvent[], name: Names, me: number): Line
     if (mine) parts.push(...recruits.map((e) => `recruited ${unitsText(e.units)} on hex ${e.tile}`));
     else parts.push(`recruited ${unitsText(recruits.reduce((u, e) => add(u, e.units), [0, 0, 0] as Units))}`);
   }
-  for (const e of builds) parts.push(`built a ${buildings[e.building]?.name.toLowerCase() ?? "building"}${mine ? ` on hex ${e.tile}` : ""}`);
+  for (const e of builds) parts.push(`built ${aBuilding(e.building)}${mine ? ` on hex ${e.tile}` : ""}`);
   if (marches.length) {
     if (mine) parts.push(...marches.map((e) => `sent ${unitsText(e.units)} to hex ${e.tile}`));
     else parts.push(`sent ${plural(marches.length, "army", "armies")} out`);

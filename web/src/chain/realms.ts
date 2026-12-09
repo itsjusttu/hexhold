@@ -2,6 +2,7 @@
 
 import { config } from "../config.ts";
 import type { GameEvent } from "../game/events.ts";
+import type { RulesJson } from "../game/rules.ts";
 import { Rpc, quote } from "./rpc.ts";
 
 export const rpc = new Rpc(config.rpc);
@@ -65,6 +66,7 @@ export type Badge = [season: number, rank: number, score: number];
 export const world = {
   status: () => rpc.json<WorldStatus>(config.world, "Status()"),
   history: () => rpc.json<PastSeason[]>(config.world, "History()"),
+  rules: () => rpc.json<RulesJson>(config.world, "Rules()"),
   badges: (addr: string) => rpc.json<Badge[]>(config.world, `Badges(${quote(addr)})`),
   state: () => rpc.eval(config.world, "State()"),
   replay: (turn: number) => rpc.json<WorldReplay>(config.world, `Replay(${turn})`),

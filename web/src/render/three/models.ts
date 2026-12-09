@@ -172,8 +172,19 @@ export function building(kind: number, color: THREE.Color): THREE.Group {
       g.add(f);
       break;
     }
-    default:
-      g.add(part(geo.box, stone, [0.3, 0.3, 0.3], [0, 0.15, 0]));
+    default: {
+      // A plugin building: a palisade around a hut, flying the owner's flag.
+      const wood = mat(0x8a6440);
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2;
+        g.add(part(geo.cyl8, wood, [0.04, 0.26, 0.04], [Math.cos(a) * 0.27, 0.13, Math.sin(a) * 0.27]));
+      }
+      g.add(part(geo.box, mat(0xb4794a), [0.22, 0.16, 0.2], [0, 0.08, 0]));
+      g.add(paint(part(geo.roof, roof, [0.28, 0.2, 0.24], [0, 0.16, 0])));
+      const f = flag(color, 0.36);
+      f.position.set(0.12, 0.16, 0.12);
+      g.add(f);
+    }
   }
   return g;
 }

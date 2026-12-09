@@ -9,7 +9,7 @@ import { address, call, connect, hasWallet, onAccount, WalletError } from "../ch
 import { config, gnowebUrl } from "../config.ts";
 import { partner, relations } from "../game/diplomacy.ts";
 import { format } from "../game/orders.ts";
-import { playerColor } from "../game/rules.ts";
+import { addRules, basicArmy, classes, playerColor, unitTypes, type Units } from "../game/rules.ts";
 import { decodeHex, type Board } from "../game/world.ts";
 import { BoardHost } from "../ui/board.ts";
 import { clock, dot, external, h, replace, toast } from "../ui/dom.ts";
@@ -85,6 +85,15 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   host.onPick = (tile) => {
     if (watching === 0 && me()) editor.pick(tile);
   };
+
+  // Plugin types come first, so every name and price below knows them.
+  // Realms before world/v4 have only the built-in types.
+  try {
+    addRules(await world.rules());
+  } catch {
+    // keep the built-in types
+  }
+  const army: Units = [...basicArmy];
 
   async function refresh(): Promise<void> {
     lastRefresh = Date.now();
@@ -244,6 +253,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
         seat,
         h("div.group-title", "Play"),
         h("p", "You have no seat yet. Joining gives you a keep and a few hexes, shielded for the first epochs."),
+        armyPicker(),
         h("button.primary", { onclick: () => void join() }, "Join the world"),
       );
       return;
@@ -384,8 +394,31 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     }
   }
 
+  // armyPicker lets a newcomer swap in unit types that plugins added, one
+  // per class. Without plugin units there is nothing to choose.
+  function armyPicker(): HTMLElement | null {
+    if (!unitTypes.some((u) => u.plugin)) return null;
+    return h(
+      "div.army",
+      h("div.group-title", "Your army", external(gnowebUrl(config.world, "plugins"), "Plugins")),
+      ...classes.map((c, k) => {
+        const ids = unitTypes.flatMap((u, id) => (u.cls === k ? [id] : []));
+        const select = h(
+          "select",
+          { onchange: () => (army[k] = Number(select.value)) },
+          ...ids.map((id) => {
+            const u = unitTypes[id];
+            return h("option", { value: String(id), selected: id === army[k] }, `${u.name} · ${u.attack}/${u.defense} · ${u.cost}g`);
+          }),
+        );
+        return h("div.pact-row", h("span.muted", c.name), select);
+      }),
+    );
+  }
+
   async function join(): Promise<void> {
-    await send("Join", [], 80_000_000, "Welcome! Your keep is on the map.");
+    const basic = army.every((id, k) => id === basicArmy[k]);
+    await send(basic ? "Join" : "JoinWith", basic ? [] : army.map(String), 80_000_000, "Welcome! Your keep is on the map.");
   }
 
   async function play(seal: boolean): Promise<void> {

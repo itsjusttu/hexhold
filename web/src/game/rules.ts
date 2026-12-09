@@ -24,16 +24,62 @@ export const classes = [
   { name: "Archers", one: "archer", cost: 12, attack: 14, defense: 10, beats: "spearmen" },
 ];
 
-export const buildings = [
+export interface BuildingType {
+  name: string;
+  cost: number;
+  note: string;
+  recruits?: boolean;
+  plugin?: string; // the realm that added it; built-in types have none
+}
+
+// buildings is indexed by building id. A world's plugins add more: see addRules.
+export const buildings: BuildingType[] = [
   { name: "", cost: 0, note: "" },
-  { name: "Keep", cost: 0, note: "your home: +20 gold, +50% defence, recruits" },
+  { name: "Keep", cost: 0, note: "your home: +20 gold, +50% defence, recruits", recruits: true },
   { name: "Farm", cost: 60, note: "+6 gold a turn" },
   { name: "Tower", cost: 80, note: "+50% defence" },
-  { name: "Barracks", cost: 100, note: "recruits units" },
+  { name: "Barracks", cost: 100, note: "recruits units", recruits: true },
 ];
 
-export const recruits = (building: number): boolean =>
-  building === Building.Keep || building === Building.Barracks;
+export interface UnitType {
+  name: string;
+  cls: number;
+  attack: number;
+  defense: number;
+  cost: number;
+  plugin?: string;
+}
+
+// unitTypes is indexed by unit type id; ids 0, 1 and 2 are the basic ones.
+export const unitTypes: UnitType[] = classes.map((c, cls) => ({ name: c.name, cls, attack: c.attack, defense: c.defense, cost: c.cost }));
+
+export const basicArmy: Units = [0, 1, 2];
+
+// aBuilding names a building with its article: "a farm", "an outpost".
+export function aBuilding(id: number): string {
+  const name = buildings[id]?.name.toLowerCase() || "building";
+  return `${/^[aeiou]/.test(name) ? "an" : "a"} ${name}`;
+}
+
+export const recruits = (building: number): boolean => !!buildings[building]?.recruits;
+
+// RulesJson is what the world realm's Rules() returns.
+export interface RulesJson {
+  units: { id: number; name: string; class: number; attack: number; defense: number; cost: number; plugin: string }[];
+  buildings: { id: number; name: string; cost: number; defense: number; income: number; barracks: boolean; plugin: string }[];
+}
+
+// addRules adds the types that plugins gave a world.
+export function addRules(r: RulesJson): void {
+  for (const u of r.units) {
+    if (u.plugin) unitTypes[u.id] = { name: u.name, cls: u.class, attack: u.attack, defense: u.defense, cost: u.cost, plugin: u.plugin };
+  }
+  for (const b of r.buildings) {
+    if (!b.plugin) continue;
+    const does = [b.defense ? `+${b.defense}% defence` : "", b.income ? `+${b.income} gold a turn` : "", b.barracks ? "recruits units" : ""];
+    buildings[b.id] = { name: b.name, cost: b.cost, note: does.filter(Boolean).join(", "), recruits: b.barracks, plugin: b.plugin };
+  }
+}
 
 export const total = (u: Units): number => u[0] + u[1] + u[2];
 
