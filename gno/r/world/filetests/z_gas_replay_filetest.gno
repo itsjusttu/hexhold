@@ -55,7 +55,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 2357060226
+// 2357205827
 
 // Output:
 // true

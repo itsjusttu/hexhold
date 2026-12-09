@@ -91,6 +91,7 @@ A free-to-play territory strategy world on a hex map shared by all players. Seas
 - gnodev makes a block only when a transaction arrives, so its clock stands still between transactions. Onyx makes blocks every few seconds.
 - gnoweb shows every markdown image on its own line, drops a `<gno-form>` without inputs, and passes `?query` on to `Render`. Base64 costs ~3,800 gas per byte in Gno: keep SVGs small.
 - `<gno-form path="a/b">` sends its fields to `realm:a/b?fields`; the path may hold `:` and `;`. A `<gno-select>` shows its options by value and its label is built from the field name, so use words for both.
+- A realm `init` that calls another realm must be `func init(cur realm)` and pass `cross(cur)`; with a bare `cross`, gno fails the whole package with `invalid memory address`. Gno's `sort` has no `Slice`.
 - An unused variable or a stray statement can make gno report `runtime error: invalid memory address` for the whole package instead of a compile error. Heredocs in this shell turn `\n` inside Python strings into newlines: edit Go strings with the Edit tool.
 
 ## Chain facts (checked 2026-12-07, re-check if something disagrees)

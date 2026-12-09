@@ -42,7 +42,11 @@ func ordersPage(s *season, query string) string {
 	}
 	input("player", "Your player number", who)
 	input("salt", "Secret salt: 8 to 64 letters or digits", salt)
-	view.OrderFields(&b, q, s.world, loadout)
+	army := loadout
+	if p > 0 {
+		army = s.world.Player(p).Loadout
+	}
+	view.OrderFields(&b, q, s.world, army)
 	input("last", "To reveal: last turn's orders (the link this page gave you fills them in)", last)
 	input("lastsalt", "To reveal: last turn's salt", lastSalt)
 	b.WriteString("</gno-form>\n\n")

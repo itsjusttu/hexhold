@@ -29,6 +29,12 @@ func Render(path string) string {
 		route, query = path[:i], path[i+1:]
 	}
 	parts := strings.Split(route, "/")
+	switch route {
+	case "plugins":
+		return pluginsPage()
+	case "badges":
+		return badgesPage()
+	}
 	s := current
 	if s == nil {
 		return "# Hexhold season world\n\nThe first season starts with the first crank, in a minute or two. " +
@@ -58,8 +64,6 @@ func Render(path string) string {
 			view.Map(s.world, nil, true) + "\n"
 	case route == "orders":
 		return ordersPage(s, query)
-	case route == "badges":
-		return badgesPage()
 	case parts[0] == "season" && len(parts) == 2:
 		if n, err := strconv.Atoi(parts[1]); err == nil {
 			return seasonPage(n)

@@ -73,8 +73,23 @@ func live() *season {
 // or of the person who has not played for the longest time (at least
 // four hours). That seat's land turns neutral and the newcomer starts fresh.
 func Join(cur realm) int {
-	s := live()
-	caller := cur.Previous().Address()
+	return live().join(cur.Previous().Address(), loadout)
+}
+
+// JoinWith is Join with an army of the caller's choice: one unit type id for
+// each class, spear, rider and archer, from the types plugins have added (see
+// the plugins page). A returning player keeps the army they first chose.
+func JoinWith(cur realm, spear, rider, archer int) int {
+	army := [engine.NumClasses]int{spear, rider, archer}
+	for c, id := range army {
+		if u, ok := rules.Unit(id); !ok || u.Class != c {
+			panic("unit type " + strconv.Itoa(id) + " is not a " + classWords[c] + " type")
+		}
+	}
+	return live().join(cur.Previous().Address(), army)
+}
+
+func (s *season) join(caller address, army [engine.NumClasses]int) int {
 	open := s.epoch()
 	if open > s.turns {
 		panic("the season takes no more orders; wait for the next one")
@@ -91,9 +106,10 @@ func Join(cur realm) int {
 		chain.Emit("Respawned", "player", strconv.Itoa(p))
 		return p
 	}
-	if p, err := s.world.AddPlayer(loadout); err == nil {
+	units := armyText(army)
+	if p, err := s.world.AddPlayer(army); err == nil {
 		s.seats = append(s.seats, seat{owner: caller, seen: time.Now().Unix()})
-		s.log = append(s.log, entry{kind: joined, player: p})
+		s.log = append(s.log, entry{kind: joined, player: p, units: units})
 		chain.Emit("Joined", "player", strconv.Itoa(p), "address", caller.String())
 		return p
 	}
@@ -101,7 +117,7 @@ func Join(cur realm) int {
 	if p == 0 {
 		panic("every seat is taken by an active player; try again later")
 	}
-	if err := s.world.Replace(p, loadout); err != nil {
+	if err := s.world.Replace(p, army); err != nil {
 		panic(err.Error())
 	}
 	for _, r := range s.rounds {
@@ -109,7 +125,7 @@ func Join(cur realm) int {
 	}
 	s.forget(p)
 	s.seats[p-1] = seat{owner: caller, seen: time.Now().Unix()}
-	s.log = append(s.log, entry{kind: replaced, player: p})
+	s.log = append(s.log, entry{kind: replaced, player: p, units: units})
 	chain.Emit("Joined", "player", strconv.Itoa(p), "address", caller.String(), "replaced", "true")
 	return p
 }

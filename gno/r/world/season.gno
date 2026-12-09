@@ -261,7 +261,8 @@ const (
 
 type entry struct {
 	kind   int
-	player int // joined, respawned or replaced
+	player int    // joined, respawned or replaced
+	units  string // joined or replaced: the army's unit type ids, one byte each; empty for the basic army
 
 	turn     int
 	seed     string
@@ -352,13 +353,27 @@ func (s *season) replay(i int) (before, after *engine.World, events []engine.Eve
 func apply(w *engine.World, e entry) error {
 	switch e.kind {
 	case joined:
-		_, err := w.AddPlayer(loadout)
+		_, err := w.AddPlayer(e.army())
 		return err
 	case respawned:
 		return w.Respawn(e.player)
 	case replaced:
-		return w.Replace(e.player, loadout)
+		return w.Replace(e.player, e.army())
 	}
 	_, err := w.Resolve(e.input())
 	return err
+}
+
+func armyText(army [engine.NumClasses]int) string {
+	if army == loadout {
+		return ""
+	}
+	return string([]byte{byte(army[0]), byte(army[1]), byte(army[2])})
+}
+
+func (e entry) army() [engine.NumClasses]int {
+	if e.units == "" {
+		return loadout
+	}
+	return [engine.NumClasses]int{int(e.units[0]), int(e.units[1]), int(e.units[2])}
 }
