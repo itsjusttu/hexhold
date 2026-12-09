@@ -4,13 +4,13 @@ import (
 	"strings"
 	"testing"
 
-	"gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4"
+	"gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5"
 )
 
 func TestTheTypesAreRegistered(t *testing.T) {
 	rules := world.Rules()
 	for _, want := range []string{
-		`"name":"Pikeman","class":0,"attack":6,"defense":16,"cost":11,"plugin":"gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/plugins/frontier/v1"`,
+		`"name":"Pikeman","class":0,"attack":6,"defense":16,"cost":11,"plugin":"gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/plugins/frontier/v2"`,
 		`"name":"Horse Archer","class":2`,
 		`"name":"Outpost","cost":70,"defense":30,"income":4,"barracks":false`,
 	} {

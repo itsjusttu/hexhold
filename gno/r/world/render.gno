@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	webPath    = "/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4"
+	webPath    = "/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5"
 	enginePath = "/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
 
@@ -43,7 +43,7 @@ func Render(path string) string {
 			"Meanwhile, try the quick arena: same engine, no waiting.\n"
 	}
 	switch {
-	case route == "":
+	case route == "", route == "player", route == "turn", route == "season": // gnoweb links each part of a path
 		return home(s)
 	case parts[0] == "turn" && (len(parts) == 2 || len(parts) == 3):
 		t, err := strconv.Atoi(parts[1])

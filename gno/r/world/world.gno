@@ -24,13 +24,13 @@ import (
 	"strconv"
 	"time"
 
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v3"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/pages/v1"
 )
 
 const (
-	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4"
+	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5"
 	admin   = address("g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj")
 
 	maxStep         = 128      // units of work in one Crank call
@@ -121,9 +121,7 @@ func (s *season) join(caller address, army [engine.NumClasses]int) int {
 	if err := s.world.Replace(p, army); err != nil {
 		panic(err.Error())
 	}
-	for _, r := range s.rounds {
-		r.Drop(p)
-	}
+	s.book.Drop(p) // the newcomer must not reveal, or forfeit, what the last holder sealed
 	s.forget(p)
 	s.seats[p-1] = seat{owner: caller, seen: time.Now().Unix()}
 	s.log = append(s.log, entry{kind: replaced, player: p, units: units})
@@ -146,11 +144,7 @@ func Play(cur realm, turn int, commitment, orders, salt string) {
 	}
 	s.seats[p-1].seen = time.Now().Unix()
 	if salt != "" {
-		r := s.round(turn - 1)
-		if r == nil {
-			panic("nothing to reveal for turn " + strconv.Itoa(turn-1))
-		}
-		if err := r.Reveal(p, orders, salt); err != nil {
+		if err := s.book.Reveal(turn-1, p, orders, salt); err != nil {
 			panic(err.Error())
 		}
 	}
@@ -158,7 +152,7 @@ func Play(cur realm, turn int, commitment, orders, salt string) {
 		if turn > s.turns {
 			panic("the season ends with turn " + strconv.Itoa(s.turns))
 		}
-		if err := s.openRound(turn).Commit(p, commitment); err != nil {
+		if err := s.book.Commit(turn, p, commitment); err != nil {
 			panic(err.Error())
 		}
 	}

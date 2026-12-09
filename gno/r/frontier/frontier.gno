@@ -8,7 +8,7 @@ package frontier
 import (
 	"strconv"
 
-	"gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4"
+	"gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5"
 )
 
 var pikeman, horseArcher, outpost int
@@ -24,7 +24,7 @@ func init(cur realm) {
 
 func Render(_ string) string {
 	return "# Frontier, a Hexhold plugin\n\n" +
-		"Adds three types to the [season world](/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4:plugins), " +
+		"Adds three types to the [season world](/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5:plugins), " +
 		"each exactly on its balance budget:\n\n" +
 		"- **Pikeman** (unit " + strconv.Itoa(pikeman) + "), a spear: attack 6, defense 16, cost 11. Holds a line.\n" +
 		"- **Horse Archer** (unit " + strconv.Itoa(horseArcher) + "), an archer: attack 18, defense 8, cost 13. Hits hard, breaks easily.\n" +

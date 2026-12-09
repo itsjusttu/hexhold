@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v2"
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v3"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/pages/v1"
 )
@@ -21,8 +21,8 @@ type season struct {
 	scope  string // what commitments are bound to
 
 	world    *engine.World
-	seats    []seat          // player p sits in seats[p-1]
-	rounds   []*commit.Round // commitments of turns not yet resolved
+	seats    []seat      // player p sits in seats[p-1]
+	book     commit.Book // commitments of turns not yet resolved
 	pending  *engine.Resolution
 	resolved int // the last turn fully resolved
 
@@ -63,6 +63,7 @@ func newSeason(number int, start, length int64, turns, houseBots int, seed []byt
 		world:     w,
 		houseBots: houseBots,
 	}
+	s.book = commit.NewBook(s.scope)
 	for i := 0; i < houseBots; i++ {
 		if _, err := w.AddPlayer(loadout); err != nil {
 			break
@@ -122,24 +123,6 @@ func (s *season) vacant() int {
 	return best
 }
 
-func (s *season) round(t int) *commit.Round {
-	for _, r := range s.rounds {
-		if r.Epoch() == t {
-			return r
-		}
-	}
-	return nil
-}
-
-func (s *season) openRound(t int) *commit.Round {
-	if r := s.round(t); r != nil {
-		return r
-	}
-	r := commit.NewRound(s.scope, t)
-	s.rounds = append(s.rounds, r)
-	return r
-}
-
 // begin starts resolving turn t. The revealed orders and the house bots'
 // orders become a log entry; the seed also depends on the world as it is, so
 // nobody knows it in advance.
@@ -161,11 +144,7 @@ func (s *season) begin(t int) {
 	if len(s.log)-s.checkpoints[len(s.checkpoints)-1].at >= checkpointEvery {
 		s.checkpoints = append(s.checkpoints, &checkpoint{at: len(s.log), data: string(s.world.Bytes())})
 	}
-	r := s.round(t)
-	if r == nil {
-		r = commit.NewRound(s.scope, t)
-	}
-	out := r.Outcome([]byte(s.world.Hash()))
+	out := s.book.Close(t, []byte(s.world.Hash()))
 	if s.botTurn != t {
 		s.botOrders = s.decide(t, nil) // the first turn, or the keeper fell behind
 	}
@@ -178,13 +157,6 @@ func (s *season) begin(t int) {
 	}
 	s.pending = pending
 	s.log = append(s.log, played(turn))
-	kept := s.rounds[:0]
-	for _, open := range s.rounds {
-		if open.Epoch() != t {
-			kept = append(kept, open)
-		}
-	}
-	s.rounds = kept
 }
 
 // decide returns every house bot's orders for turn t, by seat, given the

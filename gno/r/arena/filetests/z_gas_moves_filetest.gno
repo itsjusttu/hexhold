@@ -6,7 +6,7 @@ package gas
 import (
 	"strings"
 
-	arena "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v2"
+	arena "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v3"
 )
 
 func main() {

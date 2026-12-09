@@ -12,7 +12,7 @@ import (
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v2"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
-	world "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4"
+	world "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5"
 )
 
 const people = 24 // and the 8 house bots of a new world: every seat is taken
@@ -55,7 +55,7 @@ func main(cur realm) {
 }
 
 // Gas:
-// 1956531449
+// 2147441474
 
 // Output:
 // turn 1 resolved

@@ -142,7 +142,7 @@ func TestPlayChecksTheTurn(cur realm, t *testing.T) {
 	nextEpoch()
 	panics(t, "do not match", func() { play(cur, alice, 2, "", "", "wrongsalt") })
 	play(cur, alice, 2, "", "", "saltsalt") // a failed reveal can be tried again
-	panics(t, "nothing to reveal for turn 2", func() {
+	panics(t, "nothing to reveal for epoch 2", func() {
 		nextEpoch()
 		play(cur, alice, 3, "", "", "saltsalt")
 	})
