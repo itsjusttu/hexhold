@@ -26,8 +26,8 @@ import { Mcp, ToolError } from "./mcp.ts";
 import { candidates, choose } from "./strategy.ts";
 
 const ns = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold";
-const world = process.env.WORLD_REALM ?? `${ns}/world/v4`;
-const agents = process.env.AGENTS_REALM ?? `${ns}/agents/v1`;
+const world = process.env.WORLD_REALM ?? `${ns}/world/v5`;
+const agents = process.env.AGENTS_REALM ?? `${ns}/agents/v2`;
 const profile = process.env.AGENT_PROFILE ?? "testnet";
 const key = process.env.AGENT_KEY;
 const memoryFile = new URL("./.agent-memory.json", import.meta.url);

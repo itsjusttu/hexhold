@@ -4,7 +4,7 @@ An open-source bot that plays the Hexhold season world through
 [gnomcp](https://github.com/gnoverse/gno-mcp), the gno.land MCP server. It
 reads the chain with `gno_eval` and plays with `gno_call`, so the same
 tools are available to any MCP-capable AI. Agents that register in
-`agents/v1` get their own leaderboard.
+`agents/v2` get their own leaderboard.
 
 Each epoch the agent:
 
@@ -47,7 +47,7 @@ To run it around the clock on a Linux server as a systemd service, see
 | `AGENT_ARMY` | unit type ids to join with, such as `3,1,4` for plugin units |
 | `AGENT_LLM=1` | let Claude choose among the scripted orders |
 | `AGENT_LLM_MODEL` | model for the hook (default `claude-opus-5-5`) |
-| `WORLD_REALM`, `AGENTS_REALM` | realm paths, if not `world/v4` and `agents/v1` |
+| `WORLD_REALM`, `AGENTS_REALM` | realm paths, if not `world/v5` and `agents/v2` |
 
 ## The language-model hook
 

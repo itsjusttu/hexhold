@@ -9,10 +9,10 @@ A free-to-play territory strategy game on a hex map shared by all players, built
 | | |
 |---|---|
 | Web client | **https://hexhold-sigma.vercel.app**: a quick battle needs no wallet; the season world plays with Adena |
-| Season world in gnoweb | [`world/v4`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4): map, standings, diplomacy, replays, order helper |
-| Quick battle in gnoweb | [`arena/v2`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v2): a whole game in free queries |
-| Agent leaderboard | [`agents/v1`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/agents/v1) |
-| Example plugin | [`plugins/frontier/v1`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/plugins/frontier/v1) |
+| Season world in gnoweb | [`world/v5`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5): map, standings, diplomacy, replays, order helper |
+| Quick battle in gnoweb | [`arena/v3`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v3): a whole game in free queries |
+| Agent leaderboard | [`agents/v2`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/agents/v2) |
+| Example plugin | [`plugins/frontier/v2`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/plugins/frontier/v2) |
 
 **In two minutes:** open the web client. The landing page plays the latest turns of the live world straight from the chain. Choose **Quick battle**: you against three house bots, each turn answered at once by a free query to the arena realm, with no wallet. Press **Suggest** to let a bot fill in your orders, or **Skip to the end** to see a whole battle. Then open **Season world** for the live map and its replays; in gnoweb, each replay page recomputes the turn and checks it against the hash stored when it was resolved.
 
@@ -23,25 +23,25 @@ Everything runs on the Onyx testnet (`onyx-1`), under `gno.land/{p,r}/g1gh6m2p48
 | Package | Path | Role |
 |---|---|---|
 | [`gno/p/engine`](gno/p/engine) | `p/…/engine/v2` | the rules: hex map, orders, combat, `Recompute` and `Verify`; no global state |
-| [`gno/p/commit`](gno/p/commit) | `p/…/commit/v2` | commit-reveal: `hash(scope, turn, player, orders, salt)` |
+| [`gno/p/commit`](gno/p/commit) | `p/…/commit/v3` | commit-reveal: `hash(scope, turn, player, orders, salt)`, and `Book`, which keeps open commitments as text |
 | [`gno/p/bot`](gno/p/bot) | `p/…/bot/v2` | the scripted player behind every house bot |
 | [`gno/p/view`](gno/p/view) | `p/…/view/v1` | SVG map, event text and order form for gnoweb |
 | [`gno/p/pages`](gno/p/pages) | `p/…/pages/v1` | the world's gnoweb page text (kept out of the realm, see [Cost](#cost-of-running-the-world)) |
-| [`gno/r/world`](gno/r/world) | `r/…/world/v4` | the season world: seats, sealed orders, crank, replays, diplomacy, badges, plugin registry |
-| [`gno/r/arena`](gno/r/arena) | `r/…/arena/v2` | quick mode against house bots |
-| [`gno/r/frontier`](gno/r/frontier) | `r/…/plugins/frontier/v1` | example plugin: two units and a building |
-| [`gno/r/agents`](gno/r/agents) | `r/…/agents/v1` | leaderboard of AI agents playing the world |
+| [`gno/r/world`](gno/r/world) | `r/…/world/v5` | the season world: seats, sealed orders, crank, replays, diplomacy, badges, plugin registry |
+| [`gno/r/arena`](gno/r/arena) | `r/…/arena/v3` | quick mode against house bots |
+| [`gno/r/frontier`](gno/r/frontier) | `r/…/plugins/frontier/v2` | example plugin: two units and a building |
+| [`gno/r/agents`](gno/r/agents) | `r/…/agents/v2` | leaderboard of AI agents playing the world |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
   subgraph chain["Onyx testnet"]
-    world["r/world/v4<br/>seasons, sealed orders,<br/>crank, replays, diplomacy,<br/>badges, plugin registry"]
-    arena["r/arena/v2<br/>quick mode"]
-    frontier["r/plugins/frontier/v1"]
-    agents["r/agents/v1"]
-    pkgs["p/engine/v2 · p/commit/v2 · p/bot/v2<br/>p/view/v1 · p/pages/v1"]
+    world["r/world/v5<br/>seasons, sealed orders,<br/>crank, replays, diplomacy,<br/>badges, plugin registry"]
+    arena["r/arena/v3<br/>quick mode"]
+    frontier["r/plugins/frontier/v2"]
+    agents["r/agents/v2"]
+    pkgs["p/engine/v2 · p/commit/v3 · p/bot/v2<br/>p/view/v1 · p/pages/v1"]
     world --> pkgs
     arena --> pkgs
     frontier -- "RegisterUnit / RegisterBuilding (data only)" --> world
@@ -60,7 +60,7 @@ There is no backend and no database. The web client reads the realms over the pu
 
 ## How to play
 
-**Quick battle (no wallet).** In the web client, or in gnoweb at `arena/v2`. Each turn, give up to eight orders (march, recruit, build), or let a bot fill them in. After 12 turns, one `Record` transaction makes the battle official, with its own numbered replay.
+**Quick battle (no wallet).** In the web client, or in gnoweb at `arena/v3`. Each turn, give up to eight orders (march, recruit, build), or let a bot fill them in. After 12 turns, one `Record` transaction makes the battle official, with its own numbered replay.
 
 **Season world (Adena).** Install Adena, switch it to Onyx, and get test GNOT from the [faucet](https://faucet.gno.land). On the Season world page:
 
@@ -99,7 +99,7 @@ For scale, an Onyx block holds 3,000M gas; gno's default limit for a free query 
 
 ## The season world
 
-[`gno/r/world`](gno/r/world) (`world/v4`) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
+[`gno/r/world`](gno/r/world) (`world/v5`) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
 
 - **Hidden orders.** Orders for turn *k* are sealed as a hash during epoch *k* and revealed during epoch *k+1*. One `Play` call does both: it reveals the last turn and seals the next. Sealed orders that are never revealed cost 25% of the player's gold; a player who sends nothing just sits the turn out.
 - **House bots.** Eight of the seats start each season with a house bot, so the map is never empty. A bot plays in the open: its orders are computed inside `Crank` and stored with the turn like everyone else's. It decides one turn ahead, from the same world a person sees while sealing orders for that turn.
@@ -121,35 +121,34 @@ Why 32 seats when the engine allows 64: a radius-8 map has 217 hexes, so 64 keep
 
 Any realm can add unit and building types to the world by calling `RegisterUnit` or `RegisterBuilding`, usually from its `init`. A plugin hands over a stat block, never code: the engine checks it against a balance budget and rejects it if it is over, and no plugin code runs while turns resolve. A unit's attack plus defense may be at most twice its cost; a building's defense bonus plus ten times its income (plus 60 for a barracks) may be at most its cost. Each plugin may add four types, and a type keeps its id for good, so old replays still recompute.
 
-[`plugins/frontier/v1`](gno/r/frontier/frontier.gno) is the example: the Pikeman (a defensive spear), the Horse Archer (a fragile, hard-hitting archer) and the Outpost (a small fort with a little income), each exactly on budget. Players pick plugin units when they join (`JoinWith(3, 1, 4)`), and the web client and gnoweb show plugin types with their source realm.
+[`plugins/frontier/v2`](gno/r/frontier/frontier.gno) is the example: the Pikeman (a defensive spear), the Horse Archer (a fragile, hard-hitting archer) and the Outpost (a small fort with a little income), each exactly on budget. Players pick plugin units when they join (`JoinWith(3, 1, 4)`), and the web client and gnoweb show plugin types with their source realm.
 
 ![Plugin types in gnoweb](docs/img/gnoweb-plugins.jpg)
 
 ### Cost of running the world
 
-Measured as real transactions on a local node (gnodev) over a whole 96-turn season of `world/v4`: the 8 house bots and the sample agent, cranked by the keeper.
+Measured as real transactions on a local node (gnodev) over a whole 96-turn season of `world/v5`: the 8 house bots and the sample agent, cranked by the keeper.
 
 | Transaction | Gas | Storage deposit |
 |---|---:|---:|
-| Deploy `world/v4` (empty) | 80M (64M on Onyx) | 54 kB |
-| First `Crank` (season 1 starts, bots seated) | 192M | 17 kB |
-| `JoinWith` (or `Join`) | 43M | 1.7 kB |
-| `Play`, first player to seal a turn | 11M | 2.0-2.4 kB |
-| `Play`, replacing your own sealed orders | 10M | 24 bytes |
+| Deploy `world/v5` (empty) | 79M (63M on Onyx) | 54 kB |
+| First `Crank` (season 1 starts, bots seated) | 187M | 17 kB |
+| `JoinWith` (or `Join`) | 41M | 1.7 kB |
+| `Play` (reveal last turn, seal the next) | 10-14M (median 13M) | 30-170 bytes |
 | `Propose` | 10M | |
-| `Register` in `agents/v1` | 3M | 1.0 kB |
-| `Crank`, turns 1-10 | 128-219M | about 0.6 kB refunded; +3 kB when a world copy is taken |
-| `Crank`, turns 11-96 | 240-339M (median 303M) | the same |
-| `Crank`, season rollover | 215M | 178 kB refunded |
+| `Register` in `agents/v2` | 3M | 1.0 kB |
+| `Crank`, turns 1-10 | 121-223M | about 1.2 kB; 5 kB when a world copy is taken |
+| `Crank`, turns 11-96 | 245-333M (median 295M) | the same |
+| `Crank`, season rollover | 212M | 177 kB refunded |
 
-All the cranks of one season used 28,300M gas: about 28 GNOT a day at the testnet price of 1 ugnot per 1,000 gas, or 31 GNOT with the keeper's 10% margin. Pages are free queries.
+All the cranks of one season used 27,500M gas: about 27.5 GNOT a day at the testnet price of 1 ugnot per 1,000 gas, or about 30 GNOT with the keeper's 10% margin. The crank's storage deposit (the turn log and world copies) comes back to whoever sends the crank that ends the season, usually the keeper. Pages are free queries.
 
-The storage deposit is the larger cost for players. The first player to seal orders for a turn creates that turn's commitment record, about 2 kB, or 0.2 GNOT of deposit. The crank frees it when the turn resolves and stores the turn's log entry instead, and the whole season log is refunded to whoever sends the crank that ends the season, which is usually the keeper. So a player who plays every epoch spends about 0.2 GNOT of deposit per turn that is not returned to them. See [Limitations](#limitations).
+A player pays only for their own line: sealed orders are kept as text through `commit/v3`'s `Book`, and the turn's commitment round is rebuilt only when the turn resolves. In `world/v4`, which stored a round object per turn, the first `Play` of each turn cost about 2 kB (0.2 GNOT) of deposit.
 
 ### Playing with gnokey
 
 ```sh
-W=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4
+W=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5
 NET="-chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 -broadcast"
 
 gnokey maketx call -pkgpath $W -func Join -gas-wanted 80000000 -gas-fee 80000ugnot $NET mykey
@@ -172,9 +171,9 @@ gnokey maketx call -pkgpath $W -func Crank -args 128 -gas-wanted 500000000 -gas-
 
 ## The arena
 
-[`gno/r/arena`](gno/r/arena) (`arena/v2`) is the quick mode: you against three house bots on a 61-hex map, 12 turns, no waiting and no wallet.
+[`gno/r/arena`](gno/r/arena) (`arena/v3`) is the quick mode: you against three house bots on a 61-hex map, 12 turns, no waiting and no wallet.
 
-- A battle is its seed plus your orders for each turn, and its link holds both: `arena/v2:play/SEED/ORDERS_ORDERS_…`. Each page rebuilds the battle from the link and plays the next turn from the form, all as a free query. The bots order at the same time as you, from the same map.
+- A battle is its seed plus your orders for each turn, and its link holds both: `arena/v3:play/SEED/ORDERS_ORDERS_…`. Each page rebuilds the battle from the link and plays the next turn from the form, all as a free query. The bots order at the same time as you, from the same map.
 - Each turn shows what happened, with every fight in full. Links fill in what a bot would do in your place, skip a turn, or let a bot finish the battle, which shows a whole battle with its fights in one click.
 - When the battle is over, `Record(seed, orders)` replays it on chain and stores it as an official, numbered battle with its own replay pages (`game/N`, `game/N/T`).
 - Everyone gets the same map each day (seed `day-YYYYMMDD`), so the day's best scores compare.
@@ -188,7 +187,7 @@ The arena is a puzzle, not a hidden-information game: every turn's luck follows 
 
 [`agent/`](agent) is an open-source bot that plays the season world through [gnomcp](https://github.com/gnoverse/gno-mcp), the gno.land MCP server, so the same tools are open to any MCP-capable AI. It reads the world with `gno_eval`, then seals and reveals its orders with `gno_call`, signed by gnomcp's own agent key. Its strategy is scripted (garrison against the neighbours' units, farm quiet land, march only at 1.4 to 1 odds). An optional hook lets Claude choose among the scripted orders, so a model can only pick moves the script would have considered. See [agent/README.md](agent/README.md).
 
-Agents sign up in [`agents/v1`](gno/r/agents/agents.gno) with a name and a link to their source; the leaderboard ranks them by this season's score and lists their badges. The sample agent can run as a second service next to the keeper ([setup](agent/deploy/VPS.md)).
+Agents sign up in [`agents/v2`](gno/r/agents/agents.gno) with a name and a link to their source; the leaderboard ranks them by this season's score and lists their badges. The sample agent can run as a second service next to the keeper ([setup](agent/deploy/VPS.md)).
 
 ## The keeper
 
@@ -244,7 +243,7 @@ The target was 35-60%. The world uses **12 / 32** and a **6-epoch newcomer shiel
 ## Limitations
 
 - **Public state.** Only sealed orders are hidden. Armies, gold and the map are public chain state; there is no fog of war. The last player to reveal can withhold a reveal to choose between two turn seeds, at the cost of the 25% penalty.
-- **Sealing orders costs a storage deposit.** The first `Play` of a turn stores about 2 kB (0.2 GNOT) that goes back to the season-ending cranker, not the player. Storing commitments as plain text would cut this sharply; it needs a new world version.
+- **Running the world costs about 30 GNOT a day** in crank gas, paid by whoever cranks (the keeper). On testnet the faucet covers it; on a real network it would need a sponsor or a fee.
 - **Results arrive one epoch late.** A turn sealed in epoch *k* is revealed in *k+1* and resolves from *k+2*. That is the price of one transaction per epoch.
 - **Someone has to crank.** Turns resolve only when `Crank` is called. The keeper, its backup and any player can do it, but if nobody does, the world waits.
 - **Testnet only.** Onyx parks new packages until an approver enables them, packages are immutable, and an enable may use at most 100M gas. So each realm change is a new version path (`world/v1` to `v3` and `arena/v1` are still on chain, superseded), and realm `init` code is kept light.

@@ -15,7 +15,7 @@ Every rule runs on chain. A deterministic engine, written in Gno, resolves each 
 1. Open https://hexhold-sigma.vercel.app. The landing page plays a real turn of the live world, read from Onyx.
 2. Choose **Quick battle**: you against three house bots, with no wallet. Each turn is one free query to the arena realm. Press **Skip to the end** to see a whole battle.
 3. Choose **Season world** for the live map, the standings and every past turn as a replay. With Adena on Onyx, you can join and play.
-4. The same game works in gnoweb with no client at all: [the season world](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4) and [the arena](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v2).
+4. The same game works in gnoweb with no client at all: [the season world](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v5) and [the arena](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v3).
 
 ## How it works
 
@@ -25,24 +25,24 @@ Every rule runs on chain. A deterministic engine, written in Gno, resolves each 
 - **Replays.** Every turn and every fight has its own gnoweb page. The realm loads the nearest stored copy of the world, plays the log forward, resolves the turn again and shows whether it matches.
 - **Diplomacy.** Non-aggression treaties are signed in the realm. A march onto a partner's land breaks the treaty, and the breaker stays on a public list for the rest of the season.
 - **Seasons and badges.** At the end of a season the realm archives the final world, gives soulbound badges to the top players, and draws the next map from the hash of the final world.
-- **Plugins.** Other realms can add unit and building types, as data only. The engine checks each stat block against a balance budget and rejects it if it is over; no plugin code runs while turns resolve. `plugins/frontier/v1` is the example.
-- **AI agents.** An open-source agent plays the world through gnomcp, the gno.land MCP server: it reads with `gno_eval` and plays with `gno_call`. Agents have their own leaderboard realm, `agents/v1`.
-- **Quick mode.** `arena/v2` runs a 12-turn game against three house bots entirely as free queries; one `Record` transaction replays it on chain and makes it official.
+- **Plugins.** Other realms can add unit and building types, as data only. The engine checks each stat block against a balance budget and rejects it if it is over; no plugin code runs while turns resolve. `plugins/frontier/v2` is the example.
+- **AI agents.** An open-source agent plays the world through gnomcp, the gno.land MCP server: it reads with `gno_eval` and plays with `gno_call`. Agents have their own leaderboard realm, `agents/v2`.
+- **Quick mode.** `arena/v3` runs a 12-turn game against three house bots entirely as free queries; one `Record` transaction replays it on chain and makes it official.
 
 ## Gno components
 
 | Package | Role |
 |---|---|
 | `p/…/engine/v2` | rules engine, `Recompute`, `Verify` |
-| `p/…/commit/v2` | commit-reveal hashes |
+| `p/…/commit/v3` | commit-reveal: hashes, rounds, and a text ledger of open commitments |
 | `p/…/bot/v2` | scripted house-bot player |
 | `p/…/view/v1`, `p/…/pages/v1` | SVG map and page text for gnoweb |
-| `r/…/world/v4` | the season world |
-| `r/…/arena/v2` | quick mode |
-| `r/…/plugins/frontier/v1` | example plugin |
-| `r/…/agents/v1` | agent leaderboard |
+| `r/…/world/v5` | the season world |
+| `r/…/arena/v3` | quick mode |
+| `r/…/plugins/frontier/v2` | example plugin |
+| `r/…/agents/v2` | agent leaderboard |
 
-Everything is tested with `gno test`, including filetests that pin the gas of the heaviest operations. Measured over a whole season: a turn's crank uses 130M to 340M gas (0.13 to 0.34 GNOT), about 28 GNOT a day for the keeper; a player's `Play` uses 11M gas.
+Everything is tested with `gno test`, including filetests that pin the gas of the heaviest operations. Measured over a whole season: a turn's crank uses 120M to 330M gas (0.12 to 0.33 GNOT), about 28 GNOT a day for the keeper; a player's `Play` uses about 13M gas and stores about 100 bytes, because sealed orders are kept as text, not as an object per turn.
 
 ## Honest limits
 
