@@ -31,6 +31,8 @@ const config = {
   // keeper, more for a backup that should only step in when the main one is down.
   grace: Number(env.KEEPER_GRACE_EPOCHS ?? 0),
   watch: parseWatch(env.KEEPER_WATCH ?? ""),
+  // The keeper's own key is always watched, at this many GNOT.
+  minGnot: Number(env.KEEPER_MIN_GNOT ?? 20),
 };
 
 const step = 128; // the most work one Crank call may do
@@ -101,6 +103,18 @@ async function balance(address: string): Promise<number> {
 }
 
 const warned = new Map<string, number>();
+let own = ""; // the keeper key's address, once known
+
+// watchOwnKey finds the keeper key's address with gnokey list (public data
+// only) and watches its balance at minGnot.
+async function watchOwnKey(): Promise<void> {
+  const { out } = await run(["list"], "");
+  const line = out.split("\n").find((l) => l.includes(` ${config.key} `));
+  own = /addr: (g1[0-9a-z]{38})/.exec(line ?? "")?.[1] ?? "";
+  if (!own) throw new Error(`no address for key ${config.key} in gnokey list`);
+  config.watch = config.watch.filter((w) => w.address !== own);
+  config.watch.push({ address: own, min: config.minGnot });
+}
 
 // checkBalances logs every watched balance that is low, or every one if
 // asked, and reports whether any was low.
@@ -112,7 +126,8 @@ async function checkBalances(all = false): Promise<boolean> {
     if (gnot >= min) continue;
     low = true;
     if (Date.now() - (warned.get(address) ?? 0) >= warnEvery) {
-      log(`WARNING: ${address} has ${gnot.toFixed(2)} GNOT, below ${min}. Top it up from the faucet.`);
+      const who = address === own ? `the keeper key ${config.key} (${address})` : address;
+      log(`WARNING: LOW BALANCE: ${who} has ${gnot.toFixed(2)} GNOT, below ${min}. Send it GNOT soon, or cranks will fail.`);
       warned.set(address, Date.now());
     }
   }
@@ -146,7 +161,7 @@ async function crank(): Promise<Sent> {
 }
 
 // gnokey runs one Crank call through gnokey, signed with the keeper's key.
-function gnokey(gas: number, simulate: boolean): Promise<Sent> {
+async function gnokey(gas: number, simulate: boolean): Promise<Sent> {
   const fee = Math.ceil(gas / 1000) + 1; // 1 ugnot per 1000 gas, the testnet price
   const args = [
     "maketx", "call",
@@ -155,27 +170,32 @@ function gnokey(gas: number, simulate: boolean): Promise<Sent> {
     "-broadcast", "-chainid", config.chainId, "-remote", config.rpc,
   ];
   if (simulate) args.push("-simulate", "only");
-  if (config.gnoHome) args.unshift("-home", config.gnoHome);
   if (config.password !== undefined) args.push("-insecure-password-stdin");
   args.push(config.key);
 
+  const { code, out } = await run(args, config.password !== undefined ? `${config.password}\n` : "");
+  const answer = /\("(.*)" string\)/.exec(out)?.[1];
+  const used = /GAS USED:\s*(\d+)/.exec(out)?.[1];
+  if (code !== 0 || answer === undefined || used === undefined) {
+    // The whole output: the reason is often several lines above the end.
+    throw new Error(`gnokey ${simulate ? "simulation" : "transaction"} failed (exit ${code}):\n${out.trim()}`);
+  }
+  const storage = /STORAGE (?:FEE|REFUND):\s*\S+/.exec(out)?.[0] ?? "no storage change";
+  return { answer, gas: Number(used), storage };
+}
+
+// run runs gnokey and returns its exit code and its output, stdout and
+// stderr together.
+function run(args: string[], stdin: string): Promise<{ code: number | null; out: string }> {
+  const all = config.gnoHome ? ["-home", config.gnoHome, ...args] : args;
   return new Promise((resolve, reject) => {
-    const child = spawn(config.gnokey, args, { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(config.gnokey, all, { stdio: ["pipe", "pipe", "pipe"] });
     let out = "";
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", (d) => (out += d));
     child.on("error", reject);
-    child.on("close", (code) => {
-      const answer = /\("(.*)" string\)/.exec(out)?.[1];
-      const used = /GAS USED:\s*(\d+)/.exec(out)?.[1];
-      if (code !== 0 || answer === undefined || used === undefined) {
-        reject(new Error(`gnokey exited ${code}: ${out.trim().split("\n").slice(-3).join(" | ")}`));
-        return;
-      }
-      const storage = /STORAGE (?:FEE|REFUND):\s*\S+/.exec(out)?.[0] ?? "no storage change";
-      resolve({ answer, gas: Number(used), storage });
-    });
-    child.stdin.end(config.password !== undefined ? `${config.password}\n` : "");
+    child.on("close", (code) => resolve({ code, out }));
+    child.stdin.end(stdin);
   });
 }
 
@@ -203,6 +223,12 @@ async function main(): Promise<void> {
     process.exit(2);
   }
   log(`keeper for ${config.world} on ${config.chainId}, key ${config.key}, grace ${config.grace} epochs`);
+  try {
+    await watchOwnKey();
+    await checkBalances(true);
+  } catch (err) {
+    log(`WARNING: cannot check the keeper's balance: ${(err as Error).message}`);
+  }
   if (process.argv.includes("--once")) {
     await round();
     return;

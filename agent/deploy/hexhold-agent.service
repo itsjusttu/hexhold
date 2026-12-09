@@ -1,0 +1,22 @@
+[Unit]
+Description=Hexhold sample agent: plays the season world through gnomcp
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=agent
+WorkingDirectory=/opt/hexhold/agent
+# Settings and gnomcp's key passphrase; readable by root only (chmod 600).
+EnvironmentFile=/etc/hexhold-agent.env
+ExecStart=/usr/bin/node --experimental-strip-types /opt/hexhold/agent/agent.ts
+Restart=always
+RestartSec=30
+
+# The agent needs the network, gnomcp's key store and its own memory file.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/home/agent /opt/hexhold/agent
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

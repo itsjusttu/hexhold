@@ -173,6 +173,8 @@ async function epoch(me: string, read: Read, call: Call): Promise<string> {
     throw err;
   }
   if (reveal) reveal.revealed = true;
+  // Only this turn and the last one can still be needed.
+  for (const k of Object.keys(memory)) if (k !== sealedKey(open) && k !== sealedKey(open - 1)) delete memory[k];
   remember();
   return `turn ${open}: sealed ${next ? next.orders || "no orders" : "nothing"}${reveal ? `, revealed turn ${open - 1}` : ""}`;
 }

@@ -35,6 +35,9 @@ gnomcp keeps the key in its own store. The agent never sees it, and it must not
 be committed. If the faucet cannot fund the key automatically, `setup` prints
 the address: fund it at https://faucet.gno.land (choose Onyx) and start again.
 
+To run it around the clock on a Linux server as a systemd service, see
+[deploy/VPS.md](deploy/VPS.md).
+
 | Variable | Meaning |
 |---|---|
 | `GNOMCP` | path of the gnomcp binary (default `gnomcp`) |

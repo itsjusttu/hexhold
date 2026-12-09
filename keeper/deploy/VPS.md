@@ -77,7 +77,7 @@ scp keeper/keeper.ts keeper/deploy/hexhold-keeper.service root@SERVER_IP:/opt/he
 
 (Or on the server, `nano /opt/hexhold-keeper/keeper.ts` and paste the file.)
 
-On the server, write the settings. Put your key's password after `KEEPER_PASSWORD=` and the keeper's address in `KEEPER_WATCH`:
+On the server, write the settings. Put your key's password after `KEEPER_PASSWORD=`. The keeper watches its own balance and warns below `KEEPER_MIN_GNOT`; `KEEPER_WATCH` lists other addresses to watch:
 
 ```sh
 cat > /etc/hexhold-keeper.env <<'EOF'
@@ -91,10 +91,11 @@ HEXHOLD_WORLD=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/
 KEEPER_INTERVAL=30
 KEEPER_GAS=1000000000
 KEEPER_GRACE_EPOCHS=0
-KEEPER_WATCH=g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj=100,KEEPER_ADDRESS=10
+KEEPER_MIN_GNOT=20
+KEEPER_WATCH=g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj=100
 EOF
 chmod 600 /etc/hexhold-keeper.env
-nano /etc/hexhold-keeper.env   # fill in the password and KEEPER_ADDRESS
+nano /etc/hexhold-keeper.env   # fill in the password
 ```
 
 Start it as a service:
