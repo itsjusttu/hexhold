@@ -1,0 +1,17 @@
+{
+  "name": "hexhold-agent",
+  "private": true,
+  "description": "A sample AI agent that plays the Hexhold season world through gnomcp.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "start": "node --experimental-strip-types agent.ts",
+    "once": "node --experimental-strip-types agent.ts --once",
+    "setup": "node --experimental-strip-types agent.ts --setup"
+  },
+  "optionalDependencies": {
+    "@anthropic-ai/sdk": "*"
+  }
+}

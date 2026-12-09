@@ -149,11 +149,11 @@ The target was 35-60%. The first world uses **12 / 32** and a **6-epoch newcomer
 | Path | Contents |
 |---|---|
 | `gno/p/` | pure packages: rules engine, commit-reveal, scripted player, gnoweb views |
-| `gno/r/` | realms: world, quick arena, example plugin |
+| `gno/r/` | realms: world, quick arena, example plugin, agent leaderboard |
 | `scripts/` | tests, deploy script, season simulator |
 | `keeper/` | off-chain epoch cranker |
 | `web/` | browser client |
-| `agent/` | sample AI player |
+| `agent/` | sample AI player over gnomcp ([how to run](agent/README.md)) |
 
 ## Development
 

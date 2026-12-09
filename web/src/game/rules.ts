@@ -28,6 +28,7 @@ export interface BuildingType {
   name: string;
   cost: number;
   note: string;
+  defense?: number; // percent added to the defenders
   recruits?: boolean;
   plugin?: string; // the realm that added it; built-in types have none
 }
@@ -35,9 +36,9 @@ export interface BuildingType {
 // buildings is indexed by building id. A world's plugins add more: see addRules.
 export const buildings: BuildingType[] = [
   { name: "", cost: 0, note: "" },
-  { name: "Keep", cost: 0, note: "your home: +20 gold, +50% defence, recruits", recruits: true },
+  { name: "Keep", cost: 0, note: "your home: +20 gold, +50% defence, recruits", defense: 50, recruits: true },
   { name: "Farm", cost: 60, note: "+6 gold a turn" },
-  { name: "Tower", cost: 80, note: "+50% defence" },
+  { name: "Tower", cost: 80, note: "+50% defence", defense: 50 },
   { name: "Barracks", cost: 100, note: "recruits units", recruits: true },
 ];
 
@@ -77,7 +78,7 @@ export function addRules(r: RulesJson): void {
   for (const b of r.buildings) {
     if (!b.plugin) continue;
     const does = [b.defense ? `+${b.defense}% defence` : "", b.income ? `+${b.income} gold a turn` : "", b.barracks ? "recruits units" : ""];
-    buildings[b.id] = { name: b.name, cost: b.cost, note: does.filter(Boolean).join(", "), recruits: b.barracks, plugin: b.plugin };
+    buildings[b.id] = { name: b.name, cost: b.cost, note: does.filter(Boolean).join(", "), defense: b.defense, recruits: b.barracks, plugin: b.plugin };
   }
 }
 
