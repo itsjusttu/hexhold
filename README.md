@@ -33,7 +33,7 @@ For scale, an Onyx block holds 3,000M gas; gno's default limit for a free query 
 
 ## The season world
 
-[`gno/r/world`](gno/r/world) (`world/v3`) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
+[`gno/r/world`](gno/r/world) (`world/v4`) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
 
 - **Hidden orders.** Orders for turn *k* are sealed as a hash during epoch *k* and revealed during epoch *k+1*. One `Play` call does both: it reveals the last turn and seals the next. Sealed orders that are never revealed cost 25% of the player's gold; a player who sends nothing just sits the turn out.
 - **House bots.** Eight of the seats start each season with a house bot, so the map is never empty. A bot plays in the open: its orders are computed inside `Crank` and stored with the turn like everyone else's. It decides one turn ahead, from the same world a person sees while sealing orders for that turn.
@@ -67,7 +67,7 @@ The storage deposit of a season's log comes back to whoever sends the crank that
 ### Playing with gnokey
 
 ```sh
-W=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v3
+W=gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4
 NET="-chainid onyx-1 -remote https://rpc.onyx.testnets.gno.land:443 -broadcast"
 
 gnokey maketx call -pkgpath $W -func Join -gas-wanted 80000000 -gas-fee 80000ugnot $NET mykey
@@ -87,9 +87,9 @@ gnokey maketx call -pkgpath $W -func Crank -args 128 -gas-wanted 500000000 -gas-
 
 ## The arena
 
-[`gno/r/arena`](gno/r/arena) (`arena/v1`) is the quick mode: you against three house bots on a 61-hex map, 12 turns, no waiting and no wallet.
+[`gno/r/arena`](gno/r/arena) (`arena/v2`) is the quick mode: you against three house bots on a 61-hex map, 12 turns, no waiting and no wallet.
 
-- A battle is its seed plus your orders for each turn, and its link holds both: `arena/v1:play/SEED/ORDERS_ORDERS_…`. Each page rebuilds the battle from the link and plays the next turn from the form, all as a free query. The bots order at the same time as you, from the same map.
+- A battle is its seed plus your orders for each turn, and its link holds both: `arena/v2:play/SEED/ORDERS_ORDERS_…`. Each page rebuilds the battle from the link and plays the next turn from the form, all as a free query. The bots order at the same time as you, from the same map.
 - Each turn shows what happened, with every fight in full. Links fill in what a bot would do in your place, skip a turn, or let a bot finish the battle, which shows a whole battle with its fights in one click.
 - When the battle is over, `Record(seed, orders)` replays it on chain and stores it as an official, numbered battle with its own replay pages (`game/N`, `game/N/T`).
 - Everyone gets the same map each day (seed `day-YYYYMMDD`), so the day's best scores compare.

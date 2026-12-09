@@ -10,8 +10,8 @@ import { writeFileSync } from "node:fs";
 import { Rpc, quote } from "../src/chain/rpc.ts";
 
 const owner = "g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj";
-const arena = process.env.HEXHOLD_ARENA ?? `gno.land/r/${owner}/hexhold/arena/v1`;
-const world = process.env.HEXHOLD_WORLD ?? `gno.land/r/${owner}/hexhold/world/v3`;
+const arena = process.env.HEXHOLD_ARENA ?? `gno.land/r/${owner}/hexhold/arena/v2`;
+const world = process.env.HEXHOLD_WORLD ?? `gno.land/r/${owner}/hexhold/world/v4`;
 const rpc = new Rpc(process.argv[2] ?? "http://127.0.0.1:36657");
 
 interface Sim {

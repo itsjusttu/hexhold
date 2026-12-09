@@ -20,7 +20,7 @@ const env = process.env;
 const config = {
   rpc: env.HEXHOLD_RPC ?? "https://rpc.onyx.testnets.gno.land:443",
   chainId: env.HEXHOLD_CHAIN_ID ?? "onyx-1",
-  world: env.HEXHOLD_WORLD ?? "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v3",
+  world: env.HEXHOLD_WORLD ?? "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4",
   key: env.KEEPER_KEY ?? "",
   password: env.KEEPER_PASSWORD, // only if the key has one; sent to gnokey on stdin
   gnokey: env.GNOKEY ?? "gnokey",
