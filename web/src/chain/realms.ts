@@ -18,6 +18,7 @@ export interface WorldPlayer {
   upkeep: number;
   score: number;
   shield: number;
+  broke?: number; // treaties this player has broken this season
 }
 
 export interface WorldStatus {
@@ -32,6 +33,9 @@ export interface WorldStatus {
   starting?: boolean; // no season yet: the first Crank starts one
   shield: number;
   players: WorldPlayer[];
+  treaties?: [a: number, b: number, from: number, until: number][];
+  offers?: [from: number, to: number][];
+  breaches?: [player: number, victim: number, turn: number][];
 }
 
 export interface WorldReplay {

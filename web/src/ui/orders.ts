@@ -13,6 +13,8 @@ export class OrderEditor {
   readonly el = h("div.orders");
   orders: Order[] = [];
   onChange: () => void = () => {};
+  // breaks says whether marching onto a hex of the given owner breaks a treaty.
+  breaks: (owner: number) => boolean = () => false;
 
   private host: BoardHost;
   private board?: Board;
@@ -194,8 +196,14 @@ export class OrderEditor {
       h("div.group-title", `Your orders (${this.orders.length}/${maxOrders})`, h("span.gold", `${this.gold} gold left`)),
       this.orders.length === 0
         ? h("p.hint", "None yet.")
-        : h("ol", ...this.orders.map((o, k) => h("li", label(o), h("button.close", { title: "Remove", onclick: () => this.remove(k) }, "×")))),
+        : h("ol", ...this.orders.map((o, k) => h("li", label(o), this.breach(o), h("button.close", { title: "Remove", onclick: () => this.remove(k) }, "×")))),
     );
+  }
+
+  private breach(o: Order): HTMLElement | null {
+    if (o.kind !== "M") return null;
+    const owner = this.board!.tiles[o.to].owner;
+    return owner !== this.player && owner > 0 && this.breaks(owner) ? h("span.warn", { title: "Marching onto a treaty partner's land breaks the treaty and marks you for the season." }, " ⚠ breaks a treaty") : null;
   }
 }
 

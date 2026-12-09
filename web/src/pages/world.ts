@@ -7,6 +7,7 @@ import { nextEpoch, world, type WorldPlayer, type WorldReplay, type WorldStatus 
 import { ChainError } from "../chain/rpc.ts";
 import { address, call, connect, hasWallet, onAccount, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
+import { partner, relations } from "../game/diplomacy.ts";
 import { format } from "../game/orders.ts";
 import { playerColor } from "../game/rules.ts";
 import { decodeHex, type Board } from "../game/world.ts";
@@ -42,6 +43,10 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   player.follow = true;
   const editor = new OrderEditor(host);
   log.onFocus = (tile) => host.view.focus(tile);
+  editor.breaks = (owner) => {
+    const mine = me();
+    return !!status && !!mine && partner(status, mine.player, owner, status.open);
+  };
 
   let status: WorldStatus | undefined;
   let current: Board | undefined;
@@ -49,16 +54,18 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   let alive = true;
   let busy = false;
   let seatKey = "";
+  let pactKey = "";
   let lastRefresh = 0;
 
   const head = h("div.panel-sub");
   const countdown = h("div.countdown");
   const standings = h("div.scores");
   const seat = h("div.seat");
+  const pact = h("div.pact");
   const timeline = h("div.timeline");
   const verdict = h("div.verdict");
 
-  const left = h("aside.panel.left", h("div.panel-head", h("h2", "Season world"), head), countdown, standings, seat);
+  const left = h("aside.panel.left", h("div.panel-head", h("h2", "Season world"), head), countdown, standings, seat, pact);
   const right = h("aside.panel.right", h("div.panel-head", h("h3", "Replays"), player.controls()), timeline, verdict, log.el);
   replace(root, h("section.stage", host.el, left, right));
   host.cover(left, right);
@@ -86,6 +93,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     renderStandings();
     renderTimeline();
     renderSeat();
+    renderPact();
     if (watching === 0 && !busy) {
       host.show(current);
       editor.render();
@@ -124,6 +132,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const top = rows.slice(0, 10);
     const mine = me();
     if (mine && !top.includes(mine)) top.push(mine);
+    const allies = new Set(mine ? relations(status, mine.player).pacts.map((p) => p.other) : []);
     replace(
       standings,
       h(
@@ -136,7 +145,10 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
               "tr",
               { class: p === mine ? "me" : undefined, style: `--c: ${playerColor(p.player)}` },
               h("td.rank", rows.indexOf(p) + 1),
-              h("td", dot(playerColor(p.player)), names(p.player), p.shield > 0 ? h("span.badge", { title: "Newcomer shield" }, "◇") : null),
+              h("td", dot(playerColor(p.player)), names(p.player), p.shield > 0 ? h("span.badge", { title: "Newcomer shield" }, "◇") : null,
+                allies.has(p.player) ? h("span.badge", { title: "Your treaty partner" }, "🤝") : null,
+                p.broke ? h("span.badge.warn", { title: `Broke ${p.broke === 1 ? "a treaty" : `${p.broke} treaties`} this season` }, "⚠") : null,
+              ),
               h("td", p.hexes),
               h("td", h("b", p.score)),
             ),
@@ -260,6 +272,51 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     if (current && watching === 0) editor.reset(current, mine.player, editor.orders);
   }
 
+  // ---- treaties ----
+
+  function renderPact(): void {
+    const s = status;
+    const mine = me();
+    const key = mine && s ? JSON.stringify([address(), mine.player, s.treaties, s.offers, s.players.length]) : "";
+    if (key === pactKey) return;
+    pactKey = key;
+    // Realms before world/v4 have no treaties.
+    if (!s || !mine || !s.treaties) {
+      replace(pact);
+      return;
+    }
+    const r = relations(s, mine.player);
+    const row = (text: (string | HTMLElement)[], ...buttons: HTMLElement[]) => h("div.pact-row", h("span", ...text), ...buttons);
+    const choose = h("select", ...r.open.map((p) => h("option", { value: String(p) }, names(p))));
+    replace(
+      pact,
+      h("div.group-title", "Treaties"),
+      h("p.muted.small", "Partners may not march onto each other's land. Breaking a treaty is allowed, but it ends the treaty and marks you ⚠ for the season."),
+      ...r.pacts.map((t) =>
+        row(
+          [dot(playerColor(t.other)), names(t.other), h("span.muted", t.until ? ` · ends after turn ${t.until}` : ` · from turn ${t.from}`)],
+          t.until ? h("span") : h("button.chip", { onclick: () => void treaty("Cancel", t.other, "Notice given.") }, "Cancel"),
+        ),
+      ),
+      ...r.incoming.map((p) =>
+        row(
+          [dot(playerColor(p)), names(p), h("span.muted", " offers peace")],
+          h("button.chip.primary", { onclick: () => void treaty("Propose", p, "Treaty signed.") }, "Accept"),
+          h("button.chip", { onclick: () => void treaty("Cancel", p, "Offer declined.") }, "Decline"),
+        ),
+      ),
+      ...r.outgoing.map((p) =>
+        row([dot(playerColor(p)), names(p), h("span.muted", " · offer sent")], h("button.chip", { onclick: () => void treaty("Cancel", p, "Offer withdrawn.") }, "Withdraw")),
+      ),
+      r.open.length ? h("div.pact-row", choose, h("button.chip", { onclick: () => void treaty("Propose", Number(choose.value), "Offer sent.") }, "Offer peace")) : null,
+    );
+  }
+
+  async function treaty(func: "Propose" | "Cancel", other: number, done: string): Promise<void> {
+    pactKey = "";
+    await send(func, [String(other)], 20_000_000, done);
+  }
+
   async function connectAndRefresh(): Promise<void> {
     if (!hasWallet()) {
       window.open("https://adena.app", "_blank", "noopener");
@@ -321,6 +378,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     editor.orders = [];
     renderStandings();
     renderSeat(true);
+    renderPact();
   });
 
   try {

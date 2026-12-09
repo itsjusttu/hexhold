@@ -32,14 +32,15 @@ func Status() string {
 		b.WriteString(`{"player":` + strconv.Itoa(p) + `,"name":"` + s.name(p) + `","bot":` + strconv.FormatBool(st.bot()) +
 			`,"address":"` + st.owner.String() + `","seen":` + strconv.FormatInt(st.seen, 10) + `,"hexes":` + strconv.Itoa(pl.Tiles) +
 			`,"gold":` + strconv.Itoa(pl.Gold) + `,"income":` + strconv.Itoa(pl.Income) + `,"upkeep":` + strconv.Itoa(pl.Upkeep) +
-			`,"score":` + strconv.Itoa(pl.Score) + `,"shield":` + strconv.Itoa(pl.Shield) + `}`)
+			`,"score":` + strconv.Itoa(pl.Score) + `,"shield":` + strconv.Itoa(pl.Shield) + `,"broke":` + strconv.Itoa(s.broken(p)) + `}`)
 	}
 	b.WriteString("]," + s.diplomacyJSON() + "}")
 	return b.String()
 }
 
 // diplomacyJSON lists treaties as [a,b,from,until], offers as [from,to] and
-// breaches as [player,victim,turn].
+// breaches as [player,victim,turn]. A breach stays in the list after its seat
+// changes hands; a player's "broke" counts only the current holder's.
 func (s *season) diplomacyJSON() string {
 	var b strings.Builder
 	b.WriteString(`"treaties":[`)

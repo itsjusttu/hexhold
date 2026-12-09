@@ -474,6 +474,9 @@ main {
   margin-left: 4px;
   color: #8fd3ff;
 }
+.badge.warn {
+  color: var(--warn);
+}
 
 .group-title {
   display: flex;
@@ -675,6 +678,19 @@ main {
 }
 .seat {
   margin-top: 6px;
+}
+.pact-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.pact-row > span:first-child {
+  flex: 1;
+}
+.pact-row select {
+  flex: 1;
+  min-width: 0;
 }
 
 /* ---- modal ---- */
