@@ -48,21 +48,21 @@ func (s *season) diplomacyJSON() string {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		b.WriteString(ints(tr.a, tr.b, tr.from, tr.until))
+		b.WriteString(ints(tr.A, tr.B, tr.From, tr.Until))
 	}
 	b.WriteString(`],"offers":[`)
 	for i, o := range s.offers {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		b.WriteString(ints(o.from, o.to))
+		b.WriteString(ints(o.From, o.To))
 	}
 	b.WriteString(`],"breaches":[`)
 	for i, br := range s.breaches {
 		if i > 0 {
 			b.WriteString(",")
 		}
-		b.WriteString(ints(br.player, br.victim, br.turn))
+		b.WriteString(ints(br.Player, br.Victim, br.Turn))
 	}
 	b.WriteString("]")
 	return b.String()

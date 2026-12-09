@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/pages/v1"
 )
 
 func propose(cur realm, a address, to int) string {
@@ -108,7 +109,7 @@ func TestMarchingOnAPartnerBreaksTheTreaty(cur realm, t *testing.T) {
 		t.Fatalf("breaches %v, treaties %v", current.breaches, current.treaties)
 	}
 	br := current.breaches[0]
-	if br.player != p || br.victim != q || br.turn != 2 || current.broken(p) != 1 {
+	if br.Player != p || br.Victim != q || br.Turn != 2 || current.broken(p) != 1 {
 		t.Fatalf("breach %+v", br)
 	}
 	for _, page := range []string{Render(""), Render("turn/2"), Render("player/" + strconv.Itoa(p))} {
@@ -131,7 +132,7 @@ func TestHouseBotsAnswerOffers(cur realm, t *testing.T) {
 		t.Fatal(got)
 	}
 	propose(cur, bob, 1)
-	current.breaches = append(current.breaches, breach{player: b, victim: 2, turn: 0, by: bob}) // bob has a past
+	current.breaches = append(current.breaches, pages.Breach{Player: b, Victim: 2, Turn: 0, By: bob}) // bob has a past
 	nextEpoch()
 	nextEpoch()
 	crankAll(cur)
@@ -146,8 +147,8 @@ func TestHouseBotsAnswerOffers(cur realm, t *testing.T) {
 // When a newcomer takes a seat, its treaties and offers end with it.
 func TestASeatChangingHandsEndsItsTreaties(cur realm, t *testing.T) {
 	freshWithBots(cur, 10, 2)
-	current.treaties = []treaty{{a: 1, b: 2, from: 1}}
-	current.offers = []offer{{from: 2, to: 1}}
+	current.treaties = []pages.Treaty{{A: 1, B: 2, From: 1}}
+	current.offers = []pages.Offer{{From: 2, To: 1}}
 	current.forget(1)
 	if len(current.treaties) != 0 || len(current.offers) != 0 {
 		t.Fatalf("treaties %v, offers %v", current.treaties, current.offers)

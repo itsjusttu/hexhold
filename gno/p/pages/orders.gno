@@ -1,4 +1,4 @@
-package world
+package pages
 
 import (
 	"net/url"
@@ -9,44 +9,35 @@ import (
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/view/v1"
 )
 
-// ordersPage is a form that builds a turn's orders, seals them and fills in a
+// Orders is a form that builds a turn's orders, seals them and fills in a
 // Play call. The node behind gnoweb computes the page and so sees the orders;
 // the web client seals them in the browser instead.
 //
+// p is the player the query names, already checked, or 0; name and army are
+// theirs. seal returns the commitment of orders and a salt for turn open.
 // The page shows only values it has checked, never raw input.
-func ordersPage(s *season, query string) string {
+func Orders(base string, w *engine.World, open, p int, name string, army [engine.NumClasses]int, query string,
+	seal func(orders, salt string) string) string {
 	q, _ := url.ParseQuery(query)
-	open := s.epoch()
 	var b strings.Builder
-	b.WriteString("# Order helper · turn " + strconv.Itoa(open) + "\n\n[Back to the map](" + webPath + ") · [Hex numbers](" + webPath + ":map)\n\n")
+	b.WriteString("# Order helper · turn " + strconv.Itoa(open) + "\n\n[Back to the map](" + base + ") · [Hex numbers](" + base + ":map)\n\n")
 	b.WriteString("Fill in the orders you want, up to " + strconv.Itoa(engine.MaxOrders) + ", and a secret salt. " +
 		"The page seals them into a commitment and fills in your Play call. " +
 		"The gnoweb server sees what you type here; other players do not, until you reveal.\n\n")
-
-	p, err := strconv.Atoi(q.Get("player"))
-	if err != nil || p < 1 || p > len(s.seats) || s.seats[p-1].bot() {
-		p = 0
-	}
+	who := ""
 	if p > 0 {
-		b.WriteString("You are " + s.name(p) + ". See [your hexes and their neighbours](" + webPath + ":player/" + strconv.Itoa(p) + ").\n\n")
+		who = strconv.Itoa(p)
+		b.WriteString("You are " + name + ". See [your hexes and their neighbours](" + base + ":player/" + who + ").\n\n")
 	}
 	salt, last, lastSalt := checked(q)
 
 	b.WriteString("<gno-form path=\"orders\">\n")
-	who := ""
-	if p > 0 {
-		who = strconv.Itoa(p)
-	}
 	input := func(name, label, value string) {
 		b.WriteString("  <gno-input name=\"" + name + "\" description=\"" + label + "\" value=\"" + value + "\" />\n")
 	}
 	input("player", "Your player number", who)
 	input("salt", "Secret salt: 8 to 64 letters or digits", salt)
-	army := loadout
-	if p > 0 {
-		army = s.world.Player(p).Loadout
-	}
-	view.OrderFields(&b, q, s.world, army)
+	view.OrderFields(&b, q, w, army)
 	input("last", "To reveal: last turn's orders (the link this page gave you fills them in)", last)
 	input("lastsalt", "To reveal: last turn's salt", lastSalt)
 	b.WriteString("</gno-form>\n\n")
@@ -58,7 +49,7 @@ func ordersPage(s *season, query string) string {
 	if p == 0 {
 		return fail("Give your player number. It is on the map page, next to your address.")
 	}
-	orders, problem := view.ReadOrders(q, s.world)
+	orders, problem := view.ReadOrders(q, w)
 	if problem != "" {
 		return fail(problem)
 	}
@@ -67,7 +58,7 @@ func ordersPage(s *season, query string) string {
 		if problem := saltProblem(q.Get("salt")); problem != "" {
 			return fail(problem)
 		}
-		commitment = Commitment(open, p, orders, salt)
+		commitment = seal(orders, salt)
 	}
 	if q.Get("last") != "" || q.Get("lastsalt") != "" {
 		if _, err := engine.ParseOrders(q.Get("last")); err != nil {
@@ -86,7 +77,7 @@ func ordersPage(s *season, query string) string {
 		b.WriteString("Your orders for turn " + strconv.Itoa(open) + ":\n\n")
 		parsed, _ := engine.ParseOrders(orders)
 		for k, o := range parsed {
-			b.WriteString(strconv.Itoa(k+1) + ". " + view.Order(s.world, o) + "\n")
+			b.WriteString(strconv.Itoa(k+1) + ". " + view.Order(w, o) + "\n")
 		}
 		if len(parsed) == 0 {
 			b.WriteString("None: you sit this turn out.\n")
@@ -104,7 +95,7 @@ func ordersPage(s *season, query string) string {
 	field("salt", lastSalt, "Last turn's salt, revealed")
 	b.WriteString("</gno-form>\n\n")
 	if commitment != "" {
-		reveal := webPath + ":orders?player=" + strconv.Itoa(p) + "&last=" + url.QueryEscape(orders) + "&lastsalt=" + salt
+		reveal := base + ":orders?player=" + who + "&last=" + url.QueryEscape(orders) + "&lastsalt=" + salt
 		b.WriteString("**Next epoch, reveal these orders**, or they cost you " + strconv.Itoa(engine.ForfeitPercent) +
 			"% of your gold. Save [this link](" + reveal + "): it opens this page with the reveal filled in. " +
 			"Keep it private until then.\n")

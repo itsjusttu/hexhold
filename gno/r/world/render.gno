@@ -2,11 +2,13 @@ package world
 
 import (
 	"encoding/hex"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/pages/v1"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/view/v1"
 )
 
@@ -31,9 +33,9 @@ func Render(path string) string {
 	parts := strings.Split(route, "/")
 	switch route {
 	case "plugins":
-		return pluginsPage()
+		return pages.Plugins(webPath, rules, addedBy, pluginTypes)
 	case "badges":
-		return badgesPage()
+		return pages.Badges(webPath, podium, badges)
 	}
 	s := current
 	if s == nil {
@@ -83,12 +85,12 @@ func home(s *season) string {
 	b.WriteString("## Players\n\n")
 	b.WriteString(strconv.Itoa(len(s.seats)) + " of " + strconv.Itoa(mapConfig.MaxPlayers) + " seats are taken. " +
 		"House bots give up their seat when a newcomer finds the world full, and so does a player who has not played for " +
-		duration(idleSeconds) + ".\n\n")
+		pages.Duration(idleSeconds) + ".\n\n")
 	if len(s.seats) == 0 {
 		b.WriteString("Nobody has joined yet. [Join](" + webPath + "$help&func=Join) and the map is yours.\n\n")
 	} else {
 		b.WriteString("| | Player | Hexes | Gold | Score | Shield |\n|---|---|---:|---:|---:|---:|\n")
-		for _, p := range s.ranking() {
+		for _, p := range pages.Ranking(s.world) {
 			pl := s.world.Player(p)
 			shield := "-"
 			if pl.Shield > 0 {
@@ -100,7 +102,7 @@ func home(s *season) string {
 		b.WriteString("\n")
 	}
 
-	b.WriteString(s.diplomacyPage())
+	b.WriteString(pages.Diplomacy(webPath, noticeEpochs, s.treaties, s.offers, s.breaches, s.names()))
 
 	b.WriteString("## Latest turns\n\n")
 	shown := 0
@@ -123,15 +125,7 @@ func home(s *season) string {
 		b.WriteString("No turn has been resolved yet.\n")
 	}
 
-	b.WriteString("\n## How to play\n\n")
-	b.WriteString("1. [Join](" + webPath + "$help&func=Join). You get a keep and the hexes around it. A new keep cannot be attacked for " +
-		strconv.Itoa(mapConfig.Shield) + " epochs, unless you attack another player first.\n")
-	b.WriteString("2. Open the [order helper](" + webPath + ":orders). Pick up to 8 orders: recruit at your keep, build, march to a neighbouring hex. " +
-		"The [hex numbers](" + webPath + ":map) and your player page show where things are.\n")
-	b.WriteString("3. Add a secret salt. The helper seals your orders into a commitment and fills in a [Play](" + webPath + "$help&func=Play) call. Send it.\n")
-	b.WriteString("4. In the next epoch, Play again: reveal last turn's orders and seal the next ones in the same call. Sealed orders that are never revealed cost 25% of your gold.\n")
-	b.WriteString("5. Once its reveal epoch is over, anyone can resolve a turn with [Crank](" + webPath + "$help&func=Crank). Each turn gets a replay page.\n\n")
-	b.WriteString("Only pending orders are secret. The map, the armies and the gold of every player are public chain state.\n")
+	b.WriteString("\n" + pages.HowToPlay(webPath, mapConfig.Shield))
 
 	if len(past) > 0 {
 		b.WriteString("\n## Past seasons\n\nThe winners keep soulbound [badges](" + webPath + ":badges).\n\n")
@@ -140,7 +134,7 @@ func home(s *season) string {
 			line := "- [Season " + strconv.Itoa(r.number) + "](" + webPath + ":season/" + strconv.Itoa(r.number) + "): " + view.Plural(r.turns, "turn", "turns") + ", " + view.Plural(r.players, "player", "players")
 			switch {
 			case r.winner != "":
-				line += ", won by `" + short(r.winner) + "` with " + strconv.Itoa(r.score) + " points"
+				line += ", won by `" + pages.Short(r.winner) + "` with " + strconv.Itoa(r.score) + " points"
 			case r.leader != "":
 				line += ", won by " + r.leader + " with " + strconv.Itoa(r.score) + " points"
 			}
@@ -154,12 +148,12 @@ func home(s *season) string {
 func (s *season) clock(now int64) string {
 	open := s.epochAt(now)
 	if open == 0 {
-		return "The season opens in " + duration(s.start-now) + "."
+		return "The season opens in " + pages.Duration(s.start-now) + "."
 	}
 	out := ""
 	if open <= s.turns {
 		left := s.start + int64(open)*s.length - now
-		out = "**Turn " + strconv.Itoa(open) + "** takes orders for " + duration(left) + " more"
+		out = "**Turn " + strconv.Itoa(open) + "** takes orders for " + pages.Duration(left) + " more"
 		if open > 1 {
 			out += ", and turn " + strconv.Itoa(open-1) + " takes reveals"
 		}
@@ -182,22 +176,6 @@ func (s *season) clock(now int64) string {
 	return out
 }
 
-// ranking lists the players by score, best first.
-func (s *season) ranking() []int {
-	order := make([]int, len(s.seats))
-	scores := make([]int, len(s.seats)+1)
-	for p := 1; p <= len(s.seats); p++ {
-		order[p-1] = p
-		scores[p] = s.world.Player(p).Score
-	}
-	for i := 1; i < len(order); i++ {
-		for j := i; j > 0 && scores[order[j]] > scores[order[j-1]]; j-- {
-			order[j], order[j-1] = order[j-1], order[j]
-		}
-	}
-	return order
-}
-
 func turnPage(s *season, t, fight int) string {
 	i := s.find(t)
 	if i < 0 {
@@ -212,7 +190,7 @@ func turnPage(s *season, t, fight int) string {
 		return "# Turn " + strconv.Itoa(t) + "\n\nThe replay failed: " + err.Error() + "\n"
 	}
 	if fight > 0 {
-		return fightPage(s, t, fight, before, events)
+		return pages.Fight(webPath, t, fight, before, events, s.names())
 	}
 
 	var b strings.Builder
@@ -252,46 +230,12 @@ func turnPage(s *season, t, fight int) string {
 		b.WriteString("Sealed orders but never revealed them: " + strings.Join(names, ", ") + ".\n\n")
 	}
 	b.WriteString("Seed `" + hex.EncodeToString(input.Seed)[:16] + "`\n\n")
-	if lines := s.breachLines(t, 0); lines != "" {
+	if lines := pages.Breaches(webPath, t, 0, s.breaches, s.names()); lines != "" {
 		b.WriteString("**Treaties broken this turn**\n\n" + lines + "\n")
 	}
 
-	b.WriteString("## What happened\n\n")
-	if len(events) == 0 {
-		b.WriteString("Nothing.\n\n")
-	}
-	names := s.names()
-	fights := 0
-	for k, ev := range events {
-		line := view.Event(after, ev, names)
-		if view.IsFight(ev) {
-			fights++
-			line += " [Fight " + strconv.Itoa(fights) + "](" + turnLink + strconv.Itoa(t) + "/" + strconv.Itoa(fights) + ")"
-		}
-		b.WriteString(strconv.Itoa(k+1) + ". " + line + "\n")
-	}
-
-	b.WriteString("\n## Changed hexes\n\n")
-	table, changed := view.Changes(before, after, names)
-	if table == "" {
-		table = "None.\n"
-	}
-	b.WriteString(table + "\n## The map after the turn\n\nChanged hexes have a red border.\n\n" + view.Map(after, changed, false) + "\n")
+	b.WriteString(pages.Turn(webPath, t, before, after, events, s.names()))
 	return b.String()
-}
-
-func fightPage(s *season, t, fight int, before *engine.World, events []engine.Event) string {
-	title := "# Fight " + strconv.Itoa(fight) + " of turn " + strconv.Itoa(t) + "\n\n"
-	n := 0
-	for _, ev := range events {
-		if view.IsFight(ev) {
-			if n++; n == fight {
-				return title + "[Back to turn " + strconv.Itoa(t) + "](" + webPath + ":turn/" + strconv.Itoa(t) + ")\n\n" +
-					view.Fight(before, ev, s.names()) + "\n" + view.FightNote + "\n"
-			}
-		}
-	}
-	return title + "There is no such fight.\n"
 }
 
 func playerPage(s *season, p int) string {
@@ -302,14 +246,14 @@ func playerPage(s *season, p int) string {
 		b.WriteString("A house bot. Its orders are computed in the crank and shown with each turn. " +
 			"It gives up this seat to the next newcomer who finds the world full.\n\n")
 	} else {
-		b.WriteString("Address `" + st.owner.String() + "`, last played " + duration(time.Now().Unix()-st.seen) + " ago. " +
+		b.WriteString("Address `" + st.owner.String() + "`, last played " + pages.Duration(time.Now().Unix()-st.seen) + " ago. " +
 			"[Write orders](" + webPath + ":orders?player=" + strconv.Itoa(p) + ")\n\n")
 		for _, bg := range badgesOf(st.owner) {
-			b.WriteString("- " + badgeLine(bg) + "\n")
+			b.WriteString("- " + bg.Line(webPath) + "\n")
 		}
 		b.WriteString("\n")
 	}
-	b.WriteString(s.relations(p))
+	b.WriteString(pages.Relations(webPath, p, s.treaties, s.breaches, s.names()))
 	b.WriteString("| Hexes | Gold | Income | Upkeep | Score | Points per epoch | Shield |\n|---:|---:|---:|---:|---:|---:|---:|\n")
 	b.WriteString("| " + strconv.Itoa(pl.Tiles) + " | " + strconv.Itoa(pl.Gold) + " | " + strconv.Itoa(pl.Income) + " | " +
 		strconv.Itoa(pl.Upkeep) + " | " + strconv.Itoa(pl.Score) + " | " + strconv.Itoa(pl.Points) + " | " + strconv.Itoa(pl.Shield) + " |\n\n")
@@ -317,22 +261,7 @@ func playerPage(s *season, p int) string {
 		b.WriteString("This player has no land left and can [join](" + webPath + "$help&func=Join) again to start over.\n")
 		return b.String()
 	}
-	b.WriteString("## Hexes\n\n| Hex | Terrain | Building | Units | Neighbours |\n|---:|---|---|---|---|\n")
-	w := s.world
-	for h := 0; h < w.NumTiles(); h++ {
-		tile := w.Tile(h)
-		if tile.Owner != p {
-			continue
-		}
-		var near []string
-		for d := 0; d < engine.NumDirs; d++ {
-			if n := w.Neighbor(h, d); n >= 0 && w.Tile(n).Terrain != engine.Mountain {
-				near = append(near, strconv.Itoa(n))
-			}
-		}
-		b.WriteString("| " + strconv.Itoa(h) + " | " + view.Terrain(tile.Terrain) + " | " + view.Building(w, tile.Building) + " | " +
-			view.Units(tile.Units) + " | " + strings.Join(near, " ") + " |\n")
-	}
+	b.WriteString(pages.Hexes(s.world, p))
 	return b.String()
 }
 
@@ -345,28 +274,6 @@ func (s *season) name(p int) string {
 	return "Player " + strconv.Itoa(p)
 }
 
-func short(a address) string {
-	str := a.String()
-	if len(str) < 14 {
-		return str
-	}
-	return str[:8] + "…" + str[len(str)-4:]
-}
-
-func duration(seconds int64) string {
-	if seconds < 60 {
-		return strconv.FormatInt(seconds, 10) + " s"
-	}
-	if seconds < 3600 {
-		return strconv.FormatInt(seconds/60, 10) + " min"
-	}
-	h := strconv.FormatInt(seconds/3600, 10) + " h"
-	if m := seconds % 3600 / 60; m > 0 {
-		h += " " + strconv.FormatInt(m, 10) + " min"
-	}
-	return h
-}
-
 // names gives the view package every player's name, looked up once.
 func (s *season) names() view.Names {
 	list := make([]string, len(s.seats)+1)
@@ -374,4 +281,20 @@ func (s *season) names() view.Names {
 		list[p] = s.name(p)
 	}
 	return func(p int) string { return list[p] }
+}
+
+// ordersPage is the order helper for the player the query names.
+func ordersPage(s *season, query string) string {
+	q, _ := url.ParseQuery(query)
+	p, err := strconv.Atoi(q.Get("player"))
+	if err != nil || p < 1 || p > len(s.seats) || s.seats[p-1].bot() {
+		p = 0
+	}
+	army, name := loadout, ""
+	if p > 0 {
+		army, name = s.world.Player(p).Loadout, s.name(p)
+	}
+	open := s.epoch()
+	seal := func(orders, salt string) string { return Commitment(open, p, orders, salt) }
+	return pages.Orders(webPath, s.world, open, p, name, army, query, seal)
 }

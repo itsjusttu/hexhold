@@ -26,6 +26,7 @@ import (
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v2"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/pages/v1"
 )
 
 const (
@@ -83,7 +84,7 @@ func JoinWith(cur realm, spear, rider, archer int) int {
 	army := [engine.NumClasses]int{spear, rider, archer}
 	for c, id := range army {
 		if u, ok := rules.Unit(id); !ok || u.Class != c {
-			panic("unit type " + strconv.Itoa(id) + " is not a " + classWords[c] + " type")
+			panic("unit type " + strconv.Itoa(id) + " is not a " + pages.ClassWord(c) + " type")
 		}
 	}
 	return live().join(cur.Previous().Address(), army)

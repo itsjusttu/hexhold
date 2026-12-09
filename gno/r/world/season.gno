@@ -9,6 +9,7 @@ import (
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v2"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v2"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/pages/v1"
 )
 
 // season is one game on one map.
@@ -32,9 +33,9 @@ type season struct {
 	log         []entry
 	checkpoints []*checkpoint // pointers: when the slice grows, world copies are not stored again
 
-	treaties []treaty
-	offers   []offer
-	breaches []breach
+	treaties []pages.Treaty
+	offers   []pages.Offer
+	breaches []pages.Breach
 }
 
 // seat is who plays a player number.

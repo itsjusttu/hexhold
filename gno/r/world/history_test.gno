@@ -4,6 +4,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/pages/v1"
 )
 
 func endSeason(cur realm) {
@@ -20,7 +22,7 @@ func TestTheWinnerKeepsABadge(cur realm, t *testing.T) {
 	endSeason(cur)
 
 	got := badgesOf(alice)
-	if len(got) == 0 || got[len(got)-1].season != number || got[len(got)-1].rank != 1 {
+	if len(got) == 0 || got[len(got)-1].Season != number || got[len(got)-1].Rank != 1 {
 		t.Fatalf("alice's badges: %+v", got)
 	}
 	if !strings.Contains(Badges(alice.String()), "["+strconv.Itoa(number)+",1,") {
@@ -56,10 +58,10 @@ func TestBadgesGoToPeopleOnly(cur realm, t *testing.T) {
 	final := current
 	endSeason(cur)
 
-	ranks := ranking(final.world)
-	var given []badge
+	ranks := pages.Ranking(final.world)
+	var given []pages.Badge
 	for _, bg := range badges {
-		if bg.season == number {
+		if bg.Season == number {
 			given = append(given, bg)
 		}
 	}
@@ -70,14 +72,14 @@ func TestBadgesGoToPeopleOnly(cur realm, t *testing.T) {
 			break
 		}
 	}
-	if len(given) == 0 || given[0].rank != best {
+	if len(given) == 0 || given[0].Rank != best {
 		t.Fatalf("best person ranked %d; badges %+v", best, given)
 	}
 	for _, bg := range given {
-		if !people[bg.owner] || final.seats[ranks[bg.rank-1]-1].owner != bg.owner {
+		if !people[bg.Owner] || final.seats[ranks[bg.Rank-1]-1].owner != bg.Owner {
 			t.Fatalf("badge %+v does not match the standings", bg)
 		}
-		if bg.rank > podium && len(given) > 1 {
+		if bg.Rank > podium && len(given) > 1 {
 			t.Fatalf("badges %+v: an off-podium badge goes only to a lone best person", given)
 		}
 	}
@@ -86,7 +88,7 @@ func TestBadgesGoToPeopleOnly(cur realm, t *testing.T) {
 func TestRankingBreaksTiesLikeTheLeader(cur realm, t *testing.T) {
 	freshWithBots(cur, 4, 8)
 	w := current.world
-	if ranking(w)[0] != w.Leader() {
-		t.Fatalf("ranking %v, leader %d", ranking(w), w.Leader())
+	if pages.Ranking(w)[0] != w.Leader() {
+		t.Fatalf("ranking %v, leader %d", pages.Ranking(w), w.Leader())
 	}
 }

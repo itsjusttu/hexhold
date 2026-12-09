@@ -3,10 +3,10 @@ package world
 import (
 	"chain"
 	"strconv"
-	"strings"
 	"time"
 
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/pages/v1"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/view/v1"
 )
 
@@ -28,26 +28,6 @@ const (
 	noticeEpochs = 2
 	botTreaties  = 2
 )
-
-// treaty binds players a < b in turns from..until; until is 0 until one side
-// gives notice.
-type treaty struct {
-	a, b  int
-	from  int
-	until int
-}
-
-// offer is a treaty proposed by one player and not yet answered.
-type offer struct {
-	from, to int
-}
-
-// breach is a broken treaty. by is who held the breaker's seat then: if the
-// seat changes hands, the mark stays with them.
-type breach struct {
-	player, victim, turn int
-	by                   address
-}
 
 func pair(p, q int) (int, int) {
 	if p < q {
@@ -71,7 +51,7 @@ func Propose(cur realm, to int) string {
 	if s.offered(p, to) >= 0 {
 		panic("you have already made " + s.name(to) + " an offer")
 	}
-	s.offers = append(s.offers, offer{from: p, to: to})
+	s.offers = append(s.offers, pages.Offer{From: p, To: to})
 	chain.Emit("TreatyOffered", "from", strconv.Itoa(p), "to", strconv.Itoa(to))
 	if s.seats[to-1].bot() {
 		return "offer sent; " + s.name(to) + " answers when the next turn is resolved"
@@ -96,12 +76,12 @@ func Cancel(cur realm, other int) string {
 	if i < 0 {
 		panic("you have no treaty or offer with " + s.name(other))
 	}
-	if s.treaties[i].until > 0 {
-		panic("the treaty already ends after turn " + strconv.Itoa(s.treaties[i].until))
+	if s.treaties[i].Until > 0 {
+		panic("the treaty already ends after turn " + strconv.Itoa(s.treaties[i].Until))
 	}
 	until := s.epoch() + noticeEpochs
-	s.treaties[i].until = until
-	chain.Emit("TreatyEnding", "a", strconv.Itoa(s.treaties[i].a), "b", strconv.Itoa(s.treaties[i].b), "until", strconv.Itoa(until))
+	s.treaties[i].Until = until
+	chain.Emit("TreatyEnding", "a", strconv.Itoa(s.treaties[i].A), "b", strconv.Itoa(s.treaties[i].B), "until", strconv.Itoa(until))
 	return "the treaty with " + s.name(other) + " ends after turn " + strconv.Itoa(until)
 }
 
@@ -124,7 +104,7 @@ func (s *season) member(caller address, other int) int {
 func (s *season) treaty(p, q int) int {
 	a, b := pair(p, q)
 	for i, tr := range s.treaties {
-		if tr.a == a && tr.b == b {
+		if tr.A == a && tr.B == b {
 			return i
 		}
 	}
@@ -133,7 +113,7 @@ func (s *season) treaty(p, q int) int {
 
 func (s *season) offered(from, to int) int {
 	for i, o := range s.offers {
-		if o.from == from && o.to == to {
+		if o.From == from && o.To == to {
 			return i
 		}
 	}
@@ -144,10 +124,10 @@ func (s *season) offered(from, to int) int {
 func (s *season) sign(p, q int) int {
 	a, b := pair(p, q)
 	from := s.epoch() + 1
-	s.treaties = append(s.treaties, treaty{a: a, b: b, from: from})
+	s.treaties = append(s.treaties, pages.Treaty{A: a, B: b, From: from})
 	kept := s.offers[:0]
 	for _, o := range s.offers {
-		if !(o.from == p && o.to == q || o.from == q && o.to == p) {
+		if !(o.From == p && o.To == q || o.From == q && o.To == p) {
 			kept = append(kept, o)
 		}
 	}
@@ -161,10 +141,10 @@ func (s *season) partners(p int) []int {
 	var out []int
 	for _, tr := range s.treaties {
 		switch p {
-		case tr.a:
-			out = append(out, tr.b)
-		case tr.b:
-			out = append(out, tr.a)
+		case tr.A:
+			out = append(out, tr.B)
+		case tr.B:
+			out = append(out, tr.A)
 		}
 	}
 	return out
@@ -174,7 +154,7 @@ func (s *season) partners(p int) []int {
 func (s *season) broken(p int) int {
 	n := 0
 	for _, br := range s.breaches {
-		if br.player == p && br.by == s.seats[p-1].owner {
+		if br.Player == p && br.By == s.seats[p-1].owner {
 			n++
 		}
 	}
@@ -187,7 +167,7 @@ func (s *season) broken(p int) int {
 func (s *season) diplomacy(t int, orders []engine.PlayerOrders) {
 	kept := s.treaties[:0]
 	for _, tr := range s.treaties {
-		if tr.until == 0 || tr.until >= t {
+		if tr.Until == 0 || tr.Until >= t {
 			kept = append(kept, tr)
 		}
 	}
@@ -195,14 +175,14 @@ func (s *season) diplomacy(t int, orders []engine.PlayerOrders) {
 
 	for i := 0; i < len(s.offers); i++ {
 		o := s.offers[i]
-		if !s.seats[o.to-1].bot() {
+		if !s.seats[o.To-1].bot() {
 			continue
 		}
-		if len(s.partners(o.to)) < botTreaties && s.broken(o.from) == 0 {
-			s.sign(o.to, o.from)
+		if len(s.partners(o.To)) < botTreaties && s.broken(o.From) == 0 {
+			s.sign(o.To, o.From)
 		} else {
 			s.offers = append(s.offers[:i], s.offers[i+1:]...)
-			chain.Emit("TreatyDeclined", "from", strconv.Itoa(o.from), "to", strconv.Itoa(o.to))
+			chain.Emit("TreatyDeclined", "from", strconv.Itoa(o.From), "to", strconv.Itoa(o.To))
 		}
 		i = -1 // sign and decline both change the list: start over
 	}
@@ -218,11 +198,11 @@ func (s *season) diplomacy(t int, orders []engine.PlayerOrders) {
 				continue
 			}
 			i := s.treaty(po.Player, q)
-			if i < 0 || t < s.treaties[i].from {
+			if i < 0 || t < s.treaties[i].From {
 				continue
 			}
 			s.treaties = append(s.treaties[:i], s.treaties[i+1:]...)
-			s.breaches = append(s.breaches, breach{player: po.Player, victim: q, turn: t, by: s.seats[po.Player-1].owner})
+			s.breaches = append(s.breaches, pages.Breach{Player: po.Player, Victim: q, Turn: t, By: s.seats[po.Player-1].owner})
 			chain.Emit("TreatyBroken", "player", strconv.Itoa(po.Player), "victim", strconv.Itoa(q), "turn", strconv.Itoa(t))
 		}
 	}
@@ -245,14 +225,14 @@ func (s *season) adjacent(a, b int) bool {
 func (s *season) forget(p int) {
 	kept := s.treaties[:0]
 	for _, tr := range s.treaties {
-		if tr.a != p && tr.b != p {
+		if tr.A != p && tr.B != p {
 			kept = append(kept, tr)
 		}
 	}
 	s.treaties = kept
 	offers := s.offers[:0]
 	for _, o := range s.offers {
-		if o.from != p && o.to != p {
+		if o.From != p && o.To != p {
 			offers = append(offers, o)
 		}
 	}
@@ -265,61 +245,4 @@ func (s *season) mark(p int) string {
 		return " ⚠ broke " + view.Plural(n, "treaty", "treaties")
 	}
 	return ""
-}
-
-// breachLines lists the treaties broken in turn t, or by player p; 0 means
-// any.
-func (s *season) breachLines(t, p int) string {
-	out := ""
-	for _, br := range s.breaches {
-		if (t == 0 || br.turn == t) && (p == 0 || br.player == p) {
-			out += "- " + s.name(br.player) + " broke the treaty with " + s.name(br.victim) +
-				" in [turn " + strconv.Itoa(br.turn) + "](" + webPath + ":turn/" + strconv.Itoa(br.turn) + ").\n"
-		}
-	}
-	return out
-}
-
-func (s *season) treatyLine(tr treaty) string {
-	line := s.name(tr.a) + " and " + s.name(tr.b) + ", binding from turn " + strconv.Itoa(tr.from)
-	if tr.until > 0 {
-		line += ", ending after turn " + strconv.Itoa(tr.until)
-	}
-	return line
-}
-
-func (s *season) diplomacyPage() string {
-	var b strings.Builder
-	b.WriteString("## Diplomacy\n\n")
-	b.WriteString("Two players who [propose](" + webPath + "$help&func=Propose) a treaty to each other may not march onto each other's land. " +
-		"Breaking a treaty is not stopped, but it ends the treaty and marks the breaker for the rest of the season. " +
-		"Either side can [cancel](" + webPath + "$help&func=Cancel) with " + strconv.Itoa(noticeEpochs) + " epochs' notice. " +
-		"House bots answer offers in the crank.\n\n")
-	if len(s.treaties) == 0 && len(s.offers) == 0 && len(s.breaches) == 0 {
-		b.WriteString("No treaties yet.\n\n")
-		return b.String()
-	}
-	for _, tr := range s.treaties {
-		b.WriteString("- 🤝 " + s.treatyLine(tr) + "\n")
-	}
-	for _, o := range s.offers {
-		b.WriteString("- " + s.name(o.from) + " offers " + s.name(o.to) + " a treaty\n")
-	}
-	b.WriteString(s.breachLines(0, 0) + "\n")
-	return b.String()
-}
-
-// relations is player p's diplomacy, for their page.
-func (s *season) relations(p int) string {
-	var b strings.Builder
-	n := strconv.Itoa(p)
-	b.WriteString("[Propose a treaty](" + webPath + "$help&func=Propose&to=" + n + ") to this player · " +
-		"[cancel one](" + webPath + "$help&func=Cancel&other=" + n + ")\n\n")
-	for _, tr := range s.treaties {
-		if tr.a == p || tr.b == p {
-			b.WriteString("- 🤝 " + s.treatyLine(tr) + "\n")
-		}
-	}
-	b.WriteString(s.breachLines(0, p) + "\n")
-	return b.String()
 }
