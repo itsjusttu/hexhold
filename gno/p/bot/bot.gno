@@ -36,6 +36,7 @@ type plan struct {
 	w       *engine.World
 	me      int
 	style   Style
+	epoch   int // the epoch the orders run in
 	gold    int // not yet spent by an earlier order
 	tiles   []engine.Tile
 	mine    []int // my hexes
@@ -44,14 +45,82 @@ type plan struct {
 	orders  []engine.Order
 }
 
-// Orders returns what player me does this epoch.
+// Orders returns what player me does in the next epoch, for a world that is
+// up to date.
 func Orders(w *engine.World, me int, style Style) []engine.Order {
-	p := &plan{w: w, me: me, style: style}
+	p := &plan{w: w, me: me, style: style, epoch: w.Epoch()}
 	p.survey()
 	if len(p.mine) == 0 {
 		return nil
 	}
 	p.gold = w.Player(me).Gold
+	return p.decide()
+}
+
+// Plan returns what player me does in epoch, when the orders it has already
+// sealed for earlier epochs (pending) have not been resolved yet. That is
+// where a person stands while sealing orders a turn ahead: the bot counts
+// its own pending orders as done, as far as they can be (gold spent,
+// buildings up, recruits in place, marching units gone), and the income of
+// the epochs in between, and plans from there. It knows nothing of what
+// others will do meanwhile.
+func Plan(w *engine.World, me int, style Style, epoch int, pending []engine.Order) []engine.Order {
+	p := &plan{w: w, me: me, style: style, epoch: epoch}
+	p.survey()
+	if len(p.mine) == 0 {
+		return nil
+	}
+	player := w.Player(me)
+	p.gold = player.Gold
+	if ahead := epoch - w.Epoch(); ahead > 0 {
+		p.gold += (player.Income - player.Upkeep) * ahead
+	}
+	for _, o := range pending {
+		p.assume(o)
+	}
+	return p.decide()
+}
+
+// assume applies one pending order to the plan if the engine would accept it.
+func (p *plan) assume(o engine.Order) {
+	if o.Tile < 0 || o.Tile >= len(p.tiles) || p.tiles[o.Tile].Owner != p.me {
+		return
+	}
+	t := &p.tiles[o.Tile]
+	switch o.Kind {
+	case engine.OrderBuild:
+		b, ok := p.w.Rules().Building(o.Building)
+		if ok && t.Building == engine.NoBuilding && b.Cost <= p.gold {
+			p.gold -= b.Cost
+			t.Building = o.Building
+		}
+	case engine.OrderRecruit:
+		if o.Class < 0 || o.Class >= engine.NumClasses {
+			return
+		}
+		b, _ := p.w.Rules().Building(t.Building)
+		unit, _ := p.w.Rules().Unit(p.w.Player(p.me).Loadout[o.Class])
+		if b.Barracks && unit.Cost*o.Count <= p.gold && t.Units[o.Class]+o.Count <= engine.MaxStack {
+			p.gold -= unit.Cost * o.Count
+			t.Units[o.Class] += o.Count
+		}
+	case engine.OrderMarch:
+		for c := 0; c < engine.NumClasses; c++ {
+			if o.Units[c] < 0 || o.Units[c] > t.Units[c] {
+				return
+			}
+		}
+		for c := 0; c < engine.NumClasses; c++ {
+			t.Units[c] -= o.Units[c]
+		}
+		// Whatever it meets there, the army is already on its way.
+		if o.To >= 0 && o.To < len(p.claimed) {
+			p.claimed[o.To] = true
+		}
+	}
+}
+
+func (p *plan) decide() []engine.Order {
 	p.develop() // first: a building is paid for before the recruits
 	p.recruit()
 	p.strike()
@@ -128,8 +197,8 @@ func (p *plan) recruit() {
 		}
 	}
 	class := (common + engine.NumClasses - 1) % engine.NumClasses
-	if p.w.Epoch()%3 == 0 {
-		class = p.w.Epoch() / 3 % engine.NumClasses
+	if p.epoch%3 == 0 {
+		class = p.epoch / 3 % engine.NumClasses
 	}
 	unit, _ := p.w.Rules().Unit(player.Loadout[class])
 

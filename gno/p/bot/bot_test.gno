@@ -121,3 +121,55 @@ func TestAPlayerWithNoLandGivesNoOrders(t *testing.T) {
 		t.Fatalf("orders = %v", orders)
 	}
 }
+
+// ahead plays a game the way the season world runs its house bots: each bot
+// decides a turn ahead, before the turn in between is resolved. With sealed
+// set, a bot counts its own sealed orders as done when it plans. It returns
+// the orders given and refused.
+func ahead(t *testing.T, sealed bool) (orders, rejected int) {
+	w := game(t, 4)
+	pending := make([][]engine.Order, w.NumPlayers()+1)
+	for p := 1; p <= w.NumPlayers(); p++ {
+		pending[p] = Orders(w, p, Styles(p))
+	}
+	for epoch := 1; epoch <= 30; epoch++ {
+		next := make([][]engine.Order, len(pending))
+		turn := engine.Turn{Epoch: epoch, Seed: []byte("ahead")}
+		for p := 1; p <= w.NumPlayers(); p++ {
+			if sealed {
+				next[p] = Plan(w, p, Styles(p), epoch+1, pending[p])
+			} else {
+				next[p] = Plan(w, p, Styles(p), epoch+1, nil)
+			}
+			if len(pending[p]) > 0 {
+				turn.Orders = append(turn.Orders, engine.PlayerOrders{Player: p, Orders: pending[p]})
+				orders += len(pending[p])
+			}
+		}
+		events, err := w.Resolve(turn)
+		if err != nil {
+			t.Fatal(err.Error())
+		}
+		for _, e := range events {
+			if e.Kind == engine.EvRejected {
+				rejected++
+			}
+		}
+		pending = next
+	}
+	return orders, rejected
+}
+
+// Planning a turn ahead, a bot that counts its own sealed orders gets far
+// fewer of its next orders refused.
+func TestBotsPlanAroundTheirSealedOrders(t *testing.T) {
+	blindOrders, blind := ahead(t, false)
+	orders, refused := ahead(t, true)
+	t.Logf("refused: %d of %d without counting sealed orders, %d of %d counting them", blind, blindOrders, refused, orders)
+	if refused*3 > blind {
+		t.Fatalf("counting sealed orders should cut refusals at least threefold: %d vs %d", refused, blind)
+	}
+	if refused > orders/10 {
+		t.Fatalf("%d of %d orders were refused", refused, orders)
+	}
+}

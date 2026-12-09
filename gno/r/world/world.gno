@@ -29,7 +29,7 @@ import (
 )
 
 const (
-	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v3"
+	pkgPath = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/world/v4"
 	admin   = address("g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj")
 
 	maxStep         = 128      // units of work in one Crank call

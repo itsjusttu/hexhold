@@ -6,7 +6,7 @@ package gas
 import (
 	"strings"
 
-	arena "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v1"
+	arena "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v2"
 )
 
 func main() {
@@ -20,7 +20,7 @@ func moves() string {
 }
 
 // Gas:
-// 779057546
+// 778949237
 
 // Output:
 // true

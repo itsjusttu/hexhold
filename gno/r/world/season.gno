@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/bot/v2"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/commit/v2"
 	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2"
 )
@@ -140,8 +140,9 @@ func (s *season) openRound(t int) *commit.Round {
 // nobody knows it in advance.
 //
 // A house bot decides a turn ahead, from the world a person sees while
-// sealing orders for that turn: when turn t begins, the bots settle turn t+1.
-// A bot with no land left starts over first.
+// sealing orders for that turn: when turn t begins, the bots settle turn t+1,
+// counting their own orders for turn t as done. A bot with no land left
+// starts over first.
 //
 // When enough entries have piled up since the last checkpoint, the world is
 // copied, so a replay never has more than checkpointEvery-1 entries to play
@@ -161,10 +162,10 @@ func (s *season) begin(t int) {
 	}
 	out := r.Outcome([]byte(s.world.Hash()))
 	if s.botTurn != t {
-		s.botOrders = s.decide() // the first turn, or the keeper fell behind
+		s.botOrders = s.decide(t, nil) // the first turn, or the keeper fell behind
 	}
 	turn := engine.Turn{Epoch: t, Seed: out.Seed, Forfeits: out.Forfeits, Orders: s.merge(out.Revealed)}
-	s.botTurn, s.botOrders = t+1, s.decide()
+	s.botTurn, s.botOrders = t+1, s.decide(t+1, s.botOrders)
 	pending, err := s.world.Begin(turn)
 	if err != nil {
 		panic(err.Error())
@@ -180,14 +181,20 @@ func (s *season) begin(t int) {
 	s.rounds = kept
 }
 
-// decide returns every house bot's orders for the world as it is, by seat.
+// decide returns every house bot's orders for turn t, by seat, given the
+// orders each has sealed for the turn before (sealed, by seat, may be nil).
 // They are kept as text: stored order structs would cost far more storage.
-func (s *season) decide() []string {
+func (s *season) decide(t int, sealed []string) []string {
 	out := make([]string, len(s.seats))
 	for p := 1; p <= len(s.seats); p++ {
-		if s.seats[p-1].bot() {
-			out[p-1] = engine.FormatOrders(bot.Orders(s.world, p, bot.Styles(p)))
+		if !s.seats[p-1].bot() {
+			continue
 		}
+		var pending []engine.Order
+		if p <= len(sealed) {
+			pending, _ = engine.ParseOrders(sealed[p-1])
+		}
+		out[p-1] = engine.FormatOrders(bot.Plan(s.world, p, bot.Styles(p), t, pending))
 	}
 	return out
 }
