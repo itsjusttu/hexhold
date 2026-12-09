@@ -107,6 +107,7 @@ func Join(cur realm) int {
 	for _, r := range s.rounds {
 		r.Drop(p)
 	}
+	s.forget(p)
 	s.seats[p-1] = seat{owner: caller, seen: time.Now().Unix()}
 	s.log = append(s.log, entry{kind: replaced, player: p})
 	chain.Emit("Joined", "player", strconv.Itoa(p), "address", caller.String(), "replaced", "true")

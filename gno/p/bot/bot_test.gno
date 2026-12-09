@@ -137,9 +137,9 @@ func ahead(t *testing.T, sealed bool) (orders, rejected int) {
 		turn := engine.Turn{Epoch: epoch, Seed: []byte("ahead")}
 		for p := 1; p <= w.NumPlayers(); p++ {
 			if sealed {
-				next[p] = Plan(w, p, Styles(p), epoch+1, pending[p])
+				next[p] = Plan(w, p, Styles(p), epoch+1, pending[p], nil)
 			} else {
-				next[p] = Plan(w, p, Styles(p), epoch+1, nil)
+				next[p] = Plan(w, p, Styles(p), epoch+1, nil, nil)
 			}
 			if len(pending[p]) > 0 {
 				turn.Orders = append(turn.Orders, engine.PlayerOrders{Player: p, Orders: pending[p]})
@@ -171,5 +171,49 @@ func TestBotsPlanAroundTheirSealedOrders(t *testing.T) {
 	}
 	if refused > orders/10 {
 		t.Fatalf("%d of %d orders were refused", refused, orders)
+	}
+}
+
+// truce plays a game of three bots and counts the marches of players 1 and
+// 2 onto each other's land; with peace set, they have a treaty.
+func truce(t *testing.T, peace bool) int {
+	w := game(t, 3)
+	attacks := 0
+	for epoch := 1; epoch <= 30; epoch++ {
+		turn := engine.Turn{Epoch: epoch, Seed: []byte("peace")}
+		for p := 1; p <= w.NumPlayers(); p++ {
+			partner := 0
+			if p <= 2 {
+				partner = 3 - p
+			}
+			var allies []int
+			if peace && partner > 0 {
+				allies = []int{partner}
+			}
+			orders := Plan(w, p, Styles(p), epoch, nil, allies)
+			for _, o := range orders {
+				if o.Kind == engine.OrderMarch && partner > 0 && w.Tile(o.To).Owner == partner {
+					attacks++
+				}
+			}
+			if len(orders) > 0 {
+				turn.Orders = append(turn.Orders, engine.PlayerOrders{Player: p, Orders: orders})
+			}
+		}
+		if _, err := w.Resolve(turn); err != nil {
+			t.Fatal(err.Error())
+		}
+	}
+	return attacks
+}
+
+// Bots at peace never march onto each other's land; without the treaty,
+// the same two bots do.
+func TestBotsKeepTheirTreaties(t *testing.T) {
+	if n := truce(t, false); n == 0 {
+		t.Fatal("without a treaty, players 1 and 2 should fight")
+	}
+	if n := truce(t, true); n > 0 {
+		t.Fatalf("partners marched on each other %d times", n)
 	}
 }

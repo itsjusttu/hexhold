@@ -31,6 +31,10 @@ type season struct {
 
 	log         []entry
 	checkpoints []*checkpoint // pointers: when the slice grows, world copies are not stored again
+
+	treaties []treaty
+	offers   []offer
+	breaches []breach
 }
 
 // seat is who plays a player number.
@@ -165,6 +169,7 @@ func (s *season) begin(t int) {
 		s.botOrders = s.decide(t, nil) // the first turn, or the keeper fell behind
 	}
 	turn := engine.Turn{Epoch: t, Seed: out.Seed, Forfeits: out.Forfeits, Orders: s.merge(out.Revealed)}
+	s.diplomacy(t, turn.Orders)
 	s.botTurn, s.botOrders = t+1, s.decide(t+1, s.botOrders)
 	pending, err := s.world.Begin(turn)
 	if err != nil {
@@ -194,7 +199,7 @@ func (s *season) decide(t int, sealed []string) []string {
 		if p <= len(sealed) {
 			pending, _ = engine.ParseOrders(sealed[p-1])
 		}
-		out[p-1] = engine.FormatOrders(bot.Plan(s.world, p, bot.Styles(p), t, pending))
+		out[p-1] = engine.FormatOrders(bot.Plan(s.world, p, bot.Styles(p), t, pending, s.partners(p)))
 	}
 	return out
 }

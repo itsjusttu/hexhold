@@ -34,8 +34,48 @@ func Status() string {
 			`,"gold":` + strconv.Itoa(pl.Gold) + `,"income":` + strconv.Itoa(pl.Income) + `,"upkeep":` + strconv.Itoa(pl.Upkeep) +
 			`,"score":` + strconv.Itoa(pl.Score) + `,"shield":` + strconv.Itoa(pl.Shield) + `}`)
 	}
-	b.WriteString("]}")
+	b.WriteString("]," + s.diplomacyJSON() + "}")
 	return b.String()
+}
+
+// diplomacyJSON lists treaties as [a,b,from,until], offers as [from,to] and
+// breaches as [player,victim,turn].
+func (s *season) diplomacyJSON() string {
+	var b strings.Builder
+	b.WriteString(`"treaties":[`)
+	for i, tr := range s.treaties {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(ints(tr.a, tr.b, tr.from, tr.until))
+	}
+	b.WriteString(`],"offers":[`)
+	for i, o := range s.offers {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(ints(o.from, o.to))
+	}
+	b.WriteString(`],"breaches":[`)
+	for i, br := range s.breaches {
+		if i > 0 {
+			b.WriteString(",")
+		}
+		b.WriteString(ints(br.player, br.victim, br.turn))
+	}
+	b.WriteString("]")
+	return b.String()
+}
+
+func ints(v ...int) string {
+	out := "["
+	for i, n := range v {
+		if i > 0 {
+			out += ","
+		}
+		out += strconv.Itoa(n)
+	}
+	return out + "]"
 }
 
 // State is the world's packed bytes in hex; the layout is documented in the

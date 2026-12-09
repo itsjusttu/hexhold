@@ -37,6 +37,7 @@ type plan struct {
 	me      int
 	style   Style
 	epoch   int // the epoch the orders run in
+	peace   []int
 	gold    int // not yet spent by an earlier order
 	tiles   []engine.Tile
 	mine    []int // my hexes
@@ -64,8 +65,11 @@ func Orders(w *engine.World, me int, style Style) []engine.Order {
 // buildings up, recruits in place, marching units gone), and the income of
 // the epochs in between, and plans from there. It knows nothing of what
 // others will do meanwhile.
-func Plan(w *engine.World, me int, style Style, epoch int, pending []engine.Order) []engine.Order {
-	p := &plan{w: w, me: me, style: style, epoch: epoch}
+//
+// The bot never marches onto the land of the players in peace: its treaty
+// partners.
+func Plan(w *engine.World, me int, style Style, epoch int, pending []engine.Order, peace []int) []engine.Order {
+	p := &plan{w: w, me: me, style: style, epoch: epoch, peace: peace}
 	p.survey()
 	if len(p.mine) == 0 {
 		return nil
@@ -164,9 +168,19 @@ func (p *plan) survey() {
 	}
 }
 
-// foreign reports whether hex i is somewhere worth going.
+// foreign reports whether hex i is somewhere worth going: not mine, not a
+// mountain, not a partner's.
 func (p *plan) foreign(i int) bool {
-	return p.tiles[i].Owner != p.me && p.tiles[i].Terrain != engine.Mountain
+	t := p.tiles[i]
+	if t.Owner == p.me || t.Terrain == engine.Mountain {
+		return false
+	}
+	for _, q := range p.peace {
+		if t.Owner == q {
+			return false
+		}
+	}
+	return true
 }
 
 // shielded reports whether hex i is a keep that cannot be marched on yet.

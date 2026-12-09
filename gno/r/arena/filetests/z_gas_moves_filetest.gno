@@ -20,7 +20,7 @@ func moves() string {
 }
 
 // Gas:
-// 778949237
+// 784213517
 
 // Output:
 // true

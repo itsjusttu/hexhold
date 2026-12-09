@@ -84,11 +84,13 @@ func home(s *season) string {
 			if pl.Shield > 0 {
 				shield = strconv.Itoa(pl.Shield) + " epochs"
 			}
-			b.WriteString("| " + view.Swatch(p) + " | [" + s.name(p) + "](" + webPath + ":player/" + strconv.Itoa(p) + ") | " +
+			b.WriteString("| " + view.Swatch(p) + " | [" + s.name(p) + "](" + webPath + ":player/" + strconv.Itoa(p) + ")" + s.mark(p) + " | " +
 				strconv.Itoa(pl.Tiles) + " | " + strconv.Itoa(pl.Gold) + " | " + strconv.Itoa(pl.Score) + " | " + shield + " |\n")
 		}
 		b.WriteString("\n")
 	}
+
+	b.WriteString(s.diplomacyPage())
 
 	b.WriteString("## Latest turns\n\n")
 	shown := 0
@@ -240,6 +242,9 @@ func turnPage(s *season, t, fight int) string {
 		b.WriteString("Sealed orders but never revealed them: " + strings.Join(names, ", ") + ".\n\n")
 	}
 	b.WriteString("Seed `" + hex.EncodeToString(input.Seed)[:16] + "`\n\n")
+	if lines := s.breachLines(t, 0); lines != "" {
+		b.WriteString("**Treaties broken this turn**\n\n" + lines + "\n")
+	}
 
 	b.WriteString("## What happened\n\n")
 	if len(events) == 0 {
@@ -290,6 +295,7 @@ func playerPage(s *season, p int) string {
 		b.WriteString("Address `" + st.owner.String() + "`, last played " + duration(time.Now().Unix()-st.seen) + " ago. " +
 			"[Write orders](" + webPath + ":orders?player=" + strconv.Itoa(p) + ")\n\n")
 	}
+	b.WriteString(s.relations(p))
 	b.WriteString("| Hexes | Gold | Income | Upkeep | Score | Points per epoch | Shield |\n|---:|---:|---:|---:|---:|---:|---:|\n")
 	b.WriteString("| " + strconv.Itoa(pl.Tiles) + " | " + strconv.Itoa(pl.Gold) + " | " + strconv.Itoa(pl.Income) + " | " +
 		strconv.Itoa(pl.Upkeep) + " | " + strconv.Itoa(pl.Score) + " | " + strconv.Itoa(pl.Points) + " | " + strconv.Itoa(pl.Shield) + " |\n\n")
