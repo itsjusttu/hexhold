@@ -8,7 +8,8 @@ import type { Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
 import type { BoardView, Insets, PlanMark, Target } from "../view.ts";
 
-const terrainFill = ["#a4c86d", "#76a352", "#c2b46c", "#9b958c", "#e8c75a", "#cdb8ea"];
+// The same natural ground colours as the 3D land.
+const terrainFill = ["#8a9f55", "#5e7a3c", "#9f9566", "#878279", "#a48f68", "#b1a794"];
 const builtInLetters = ["", "♜", "F", "T", "B"];
 // A plugin building shows the first letter of its name.
 const buildingLetter = (b: number): string => builtInLetters[b] ?? buildings[b]?.name[0] ?? "?";
@@ -304,6 +305,33 @@ export class FlatView implements BoardView {
     this.draw(now / 1000);
   };
 
+  // realmEdges draws the edges of hex i that border another owner or the sea.
+  private realmEdges(i: number, x: number, y: number, s: number, owner: number): void {
+    const c = this.ctx;
+    const near = this.g!.neighbors(i).map((j) => {
+      const [nx, ny] = this.center(j);
+      return { j, a: Math.atan2(ny - y, nx - x) };
+    });
+    const corner = (k: number, r: number): [number, number] => {
+      const a = ((60 * k - 90) * Math.PI) / 180;
+      return [x + r * Math.cos(a), y + r * Math.sin(a)];
+    };
+    c.strokeStyle = playerColor(owner);
+    c.lineWidth = Math.max(3, s * 0.14);
+    c.lineCap = "round";
+    for (let e = 0; e < 6; e++) {
+      const a = ((60 * e - 60) * Math.PI) / 180;
+      const across = near.find((n) => Math.abs(Math.atan2(Math.sin(n.a - a), Math.cos(n.a - a))) < 0.2);
+      if (across && this.board!.tiles[across.j].owner === owner) continue;
+      const [ax, ay] = corner(e, s * 0.86);
+      const [bx, by] = corner(e + 1, s * 0.86);
+      c.beginPath();
+      c.moveTo(ax, ay);
+      c.lineTo(bx, by);
+      c.stroke();
+    }
+  }
+
   private hexPath(cx: number, cy: number, r: number): void {
     const c = this.ctx;
     c.beginPath();
@@ -338,14 +366,12 @@ export class FlatView implements BoardView {
       const tint = this.tint.get(i);
       const owner = tint ? tint.owner : t.owner;
       if (owner > 0) {
-        c.globalAlpha = tint ? 0.4 * tint.k : 0.4;
+        // A light wash, and a thick line where the realm ends.
+        c.globalAlpha = tint ? 0.16 + 0.3 * tint.k : 0.16;
         c.fillStyle = playerColor(owner);
         c.fill();
         c.globalAlpha = 1;
-        this.hexPath(x, y, s * 0.86);
-        c.strokeStyle = playerColor(owner);
-        c.lineWidth = Math.max(2, s * 0.09);
-        c.stroke();
+        this.realmEdges(i, x, y, s, owner);
       }
       if (t.terrain === 3) this.glyph(x, y - s * 0.1, "▲", "#5f5a54", s * 0.6);
       if (t.terrain === 5) this.glyph(x + s * 0.4, y - s * 0.35, "♛", "#8a5a00", s * 0.45);

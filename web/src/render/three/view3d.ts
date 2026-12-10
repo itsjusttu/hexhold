@@ -7,7 +7,8 @@ import { Building, total, unitsText, type Units } from "../../game/rules.ts";
 import type { Army, Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
 import type { BoardView, Insets, PlanMark, Target } from "../view.ts";
-import { building, heights, mat, palette, playerColor, scenery, standard, troops } from "./models.ts";
+import { building, mat, playerColor, scenery, standard, troops } from "./models.ts";
+import { capMaterial, ground, scenery as landScenery, sideMaterial, tileHeight } from "./terrain.ts";
 import { Sea } from "./water.ts";
 
 const capHeight = 0.07;
@@ -72,7 +73,13 @@ export class ThreeView implements BoardView {
   private hexes: Hex[] = [];
   private columns?: THREE.InstancedMesh;
   private caps?: THREE.InstancedMesh;
-  private borders?: THREE.InstancedMesh;
+  // Territory: one mesh of border lines along the edges of each realm, with
+  // a soft glow on the inside. Rebuilt in the next frame after a change.
+  private territory = new THREE.Mesh(
+    new THREE.BufferGeometry(),
+    new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, toneMapped: false }),
+  );
+  private territoryDirty = false;
   private sea?: Sea;
   private armies = new Map<string, { army: Army; band: Band }>();
   private plan = new THREE.Group();
@@ -213,9 +220,7 @@ export class ThreeView implements BoardView {
       this.setBuilding(i, t.building, t.owner);
       this.setTroops(i, t.owner, t.units);
     });
-    this.borders!.instanceMatrix.needsUpdate = true;
     this.caps!.instanceColor!.needsUpdate = true;
-    this.borders!.instanceColor!.needsUpdate = true;
     this.syncArmies(board.armies);
     this.placeHome();
   }
@@ -247,11 +252,10 @@ export class ThreeView implements BoardView {
     const n = g.count;
 
     const column = new THREE.CylinderGeometry(0.985, 0.985, 1, 6).translate(0, 0.5, 0);
-    const cap = new THREE.CylinderGeometry(0.95, 0.95, capHeight, 6).translate(0, -capHeight / 2, 0);
-    const ring = new THREE.RingGeometry(0.8, 0.95, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2);
-    this.columns = new THREE.InstancedMesh(column, new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.95 }), n);
-    this.caps = new THREE.InstancedMesh(cap, new THREE.MeshStandardMaterial({ flatShading: true, roughness: 0.9 }), n);
-    this.borders = new THREE.InstancedMesh(ring, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.9 }), n);
+    const cap = new THREE.CylinderGeometry(0.975, 0.975, capHeight, 6).translate(0, -capHeight / 2, 0);
+    this.columns = new THREE.InstancedMesh(column, sideMaterial(), n);
+    this.caps = new THREE.InstancedMesh(cap, capMaterial(), n);
+    const kinds = new Float32Array(n);
     this.columns.receiveShadow = this.caps.receiveShadow = true;
     this.columns.castShadow = true;
 
@@ -260,24 +264,26 @@ export class ThreeView implements BoardView {
     this.hexes = [];
     for (let i = 0; i < n; i++) {
       const t = board.tiles[i];
-      const top = heights[t.terrain] ?? 0.12;
+      const top = tileHeight(t.terrain, i);
+      kinds[i] = t.terrain;
       const [x, z] = g.position(i);
       m.makeScale(1, top - capHeight - bottom, 1).setPosition(x, bottom, z);
       this.columns.setMatrixAt(i, m);
-      this.columns.setColorAt(i, new THREE.Color(palette.side[t.terrain] ?? palette.side[0]));
+      this.columns.setColorAt(i, new THREE.Color(g.neighbors(i).length < 6 ? ground.cliff : ground.side));
       m.makeTranslation(x, top, z);
       this.caps.setMatrixAt(i, m);
-      this.caps.setColorAt(i, new THREE.Color(palette.top[t.terrain] ?? palette.top[0]));
-      m.makeScale(0, 0, 0);
-      this.borders.setMatrixAt(i, m);
-      this.borders.setColorAt(i, new THREE.Color(0xffffff));
+      this.caps.setColorAt(i, new THREE.Color(ground.top[t.terrain] ?? ground.top[0]));
 
       const props = scenery(t.terrain, i);
       props.position.set(x, top, z);
       this.island.add(props);
       this.hexes.push({ top, owner: -1, building: 0, props });
     }
-    this.island.add(this.columns, this.caps, this.borders);
+    this.caps.geometry.setAttribute("aKind", new THREE.InstancedBufferAttribute(kinds, 1));
+    this.island.add(this.columns, this.caps, this.territory);
+    this.island.add(landScenery(board.tiles, (i) => g.position(i), this.hexes.map((h) => h.top)));
+    this.territory.renderOrder = 1;
+    this.territoryDirty = true;
 
     // The sea and the light are sized to the map.
     const extent = Math.sqrt(3) * (board.radius + 1);
@@ -437,28 +443,74 @@ export class ThreeView implements BoardView {
     return new THREE.Vector3(x + spot.x, this.hexes[i].top, z + spot.y);
   }
 
-  private setOwner(i: number, owner: number, blend = 1): void {
+  // setOwner hands hex i to a player. The land keeps its own colours; the
+  // realm shows by its border. flash (0 to 1) washes the hex in the owner's
+  // colour for a moment, when it is taken.
+  private setOwner(i: number, owner: number, flash = 0): void {
     const h = this.hexes[i];
     const t = this.board!.tiles[i];
-    const base = new THREE.Color(palette.top[t.terrain] ?? palette.top[0]);
-    const m = new THREE.Matrix4();
-    const [x, z] = this.g!.position(i);
-    if (owner > 0) {
-      const c = playerColor(owner);
-      // The owner's hue, with the terrain's lightness: red land stays red on
-      // sand and on grass, and the terrain still shows through.
-      const hue = c.getHSL({ h: 0, s: 0, l: 0 });
-      const land = base.getHSL({ h: 0, s: 0, l: 0 });
-      const tint = new THREE.Color().setHSL(hue.h, hue.s * 0.75, Math.min(0.75, land.l * 0.8 + 0.12));
-      this.caps!.setColorAt(i, base.clone().lerp(tint, blend));
-      this.borders!.setColorAt(i, c);
-      m.makeTranslation(x, h.top + 0.006, z);
-    } else {
-      this.caps!.setColorAt(i, base);
-      m.makeScale(0, 0, 0);
-    }
-    this.borders!.setMatrixAt(i, m);
+    const color = new THREE.Color(ground.top[t.terrain] ?? ground.top[0]);
+    if (owner > 0 && flash > 0) color.lerp(playerColor(owner), flash * 0.55);
+    this.caps!.setColorAt(i, color);
+    if (h.owner !== owner) this.territoryDirty = true;
     h.owner = owner;
+  }
+
+  // buildTerritory draws, for every owned hex, the edges it shares with
+  // another owner, with the sea or with no one: a dark rim, a band in the
+  // owner's colour and a glow fading towards the middle of the hex. Each band
+  // is the strip between two copies of the hexagon scaled towards its centre,
+  // so the corners meet without gaps.
+  private buildTerritory(): void {
+    this.territoryDirty = false;
+    const g = this.g!;
+    const pos: number[] = [];
+    const col: number[] = [];
+    const corner = (k: number): [number, number] => [Math.sin((k * Math.PI) / 3), Math.cos((k * Math.PI) / 3)];
+    const bands: [number, number, number, number, "dark" | "paint"][] = [
+      // outer scale, inner scale, outer alpha, inner alpha
+      [0.958, 0.93, 0.6, 0.6, "dark"],
+      [0.93, 0.79, 1, 1, "paint"],
+      [0.79, 0.3, 0.55, 0, "paint"],
+    ];
+    const dark = new THREE.Color(0x1a120a);
+    this.hexes.forEach((h, i) => {
+      if (h.owner <= 0) return;
+      const [x, z] = g.position(i);
+      const y = h.top + 0.004;
+      const paint = playerColor(h.owner);
+      const near = g.neighbors(i).map((j) => {
+        const [nx, nz] = g.position(j);
+        return { j, a: Math.atan2(nx - x, nz - z) };
+      });
+      for (let e = 0; e < 6; e++) {
+        const a = ((e + 0.5) * Math.PI) / 3;
+        const across = near.find((n) => Math.abs(Math.atan2(Math.sin(n.a - a), Math.cos(n.a - a))) < 0.2);
+        if (across && this.hexes[across.j].owner === h.owner) continue;
+        const [ax, az] = corner(e);
+        const [bx, bz] = corner(e + 1);
+        for (const [so, si, ao, ai, kind] of bands) {
+          const c = kind === "dark" ? dark : paint;
+          const quad = [
+            [ax * so, az * so, ao],
+            [bx * so, bz * so, ao],
+            [bx * si, bz * si, ai],
+            [ax * so, az * so, ao],
+            [bx * si, bz * si, ai],
+            [ax * si, az * si, ai],
+          ];
+          for (const [qx, qz, qa] of quad) {
+            pos.push(x + qx, y, z + qz);
+            col.push(c.r, c.g, c.b, qa);
+          }
+        }
+      }
+    });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 4));
+    this.territory.geometry.dispose();
+    this.territory.geometry = geo;
   }
 
   private setBuilding(i: number, kind: number, owner: number): void {
@@ -757,11 +809,9 @@ export class ThreeView implements BoardView {
   }
 
   private claim(i: number, owner: number): Promise<void> {
-    return this.anim.tween(450, (k) => {
-      this.setOwner(i, owner, k);
+    return this.anim.tween(650, (k) => {
+      this.setOwner(i, owner, Math.sin(k * Math.PI));
       this.caps!.instanceColor!.needsUpdate = true;
-      this.borders!.instanceColor!.needsUpdate = true;
-      this.borders!.instanceMatrix.needsUpdate = true;
     });
   }
 
@@ -1045,6 +1095,7 @@ export class ThreeView implements BoardView {
     const far = this.camera.position.distanceTo(this.controls.target) > this.home.distance * 0.72;
     this.labels.domElement.classList.toggle("quiet", !!this.board && this.board.radius >= 6 && far);
     this.updateHover();
+    if (this.territoryDirty && this.g) this.buildTerritory();
     this.camera.position.add(this.jolt);
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);

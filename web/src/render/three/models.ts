@@ -21,9 +21,6 @@ export const palette = {
   neutral: 0x8c8378,
 };
 
-// Heights of a hex's top, by terrain.
-export const heights = [0.12, 0.16, 0.36, 0.3, 0.14, 0.26];
-
 export function playerColor(p: number): THREE.Color {
   if (p === 0) return new THREE.Color(palette.neutral);
   const css = seatColor(p);
@@ -333,7 +330,8 @@ function bake(group: THREE.Group): THREE.BufferGeometry {
   return merged;
 }
 
-// Terrain props, placed with a little deterministic jitter.
+// The scenery that moves or shines, placed with a little deterministic
+// jitter; the rest of the land is in terrain.ts.
 
 function jitter(i: number, k: number): number {
   const x = Math.sin(i * 12.9898 + k * 78.233) * 43758.5453;
@@ -347,28 +345,6 @@ export function scenery(terrain: number, i: number): THREE.Group {
     return [Math.cos(a) * r, Math.sin(a) * r] as const;
   };
   switch (terrain) {
-    case Terrain.Forest:
-      for (let k = 0; k < 4; k++) {
-        const [x, z] = k === 3 ? [-0.45, 0.4] : ring(k, 0.55);
-        const s = 0.8 + jitter(i, k + 7) * 0.5;
-        g.add(part(geo.cyl6, mat(palette.wood), [0.03, 0.12 * s, 0.03], [x, 0.06 * s, z]));
-        g.add(part(geo.cone6, mat(palette.leaf[k % 3]), [0.15 * s, 0.38 * s, 0.15 * s], [x, 0.3 * s, z]));
-      }
-      break;
-    case Terrain.Hill:
-      for (let k = 0; k < 2; k++) {
-        const [x, z] = ring(k * 1.5, 0.5);
-        g.add(part(geo.ball, mat(0xa49a55), [0.3, 0.16, 0.26], [x, 0, z]));
-      }
-      break;
-    case Terrain.Mountain:
-      for (let k = 0; k < 3; k++) {
-        const [x, z] = k === 0 ? [0, -0.05] : ring(k * 1.4, 0.42);
-        const h = k === 0 ? 1 : 0.6 + jitter(i, k) * 0.2;
-        g.add(part(geo.cone6, mat(palette.rock), [0.42 * h, 0.95 * h, 0.42 * h], [x, 0.47 * h, z], [0, jitter(i, k) * 3, 0]));
-        g.add(part(geo.cone6, mat(palette.snow), [0.16 * h, 0.3 * h, 0.16 * h], [x, 0.82 * h, z], [0, jitter(i, k) * 3, 0]));
-      }
-      break;
     case Terrain.Gold:
       for (let k = 0; k < 4; k++) {
         const [x, z] = ring(k, 0.52);
