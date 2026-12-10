@@ -255,14 +255,16 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     );
   }
 
-  function settle(next: ArenaTurn): void {
+  // settle shows a turn's result; the last one opens the result screen after
+  // a moment on the final map (longer on a fresh page, while the camera flies in).
+  function settle(next: ArenaTurn, fresh = false): void {
     sim = next;
     board = decodeHex(next.after);
     history.replaceState(null, "", url());
     bar.reset(board, you);
     setBusy(false);
     renderStats();
-    if (next.over) finished();
+    if (next.over) window.setTimeout(finished, fresh ? 3000 : 900);
   }
 
   function suggest(): void {
@@ -279,7 +281,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       const first = decodeHex(next.after);
       host.anchor(first.tiles.findIndex((t) => t.owner === you && t.building === Building.Keep));
       host.show(first);
-      settle(next);
+      settle(next, true);
       if (next.before && moves.length) {
         replace(lastTurn, h("button.chip", { onclick: () => void watchLast(next) }, `▶ Watch turn ${moves.length}`));
       }

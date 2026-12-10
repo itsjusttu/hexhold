@@ -109,10 +109,13 @@ export function shareCard(r: ResultInfo): HTMLCanvasElement {
   const g = c.getContext("2d")!;
   g.fillStyle = "#13202a";
   g.fillRect(0, 0, W, H);
-  // The map, filling the card, shifted right of the text.
+  // The map on the right, behind the text; a tall phone picture is not
+  // blown up to the card's full width.
   const m = r.map;
-  const scale = Math.max(W / m.width, H / m.height) * 1.05;
-  g.drawImage(m, W - m.width * scale + 120, (H - m.height * scale) / 2, m.width * scale, m.height * scale);
+  const tall = m.height > m.width;
+  const scale = tall ? Math.max((W * 0.62) / m.width, H / m.height) : Math.max(W / m.width, H / m.height) * 1.05;
+  const x = tall ? W - m.width * scale : W - m.width * scale + 120;
+  g.drawImage(m, x, (H - m.height * scale) * (tall ? 0.42 : 0.5), m.width * scale, m.height * scale);
   const shade = g.createLinearGradient(0, 0, W * 0.75, 0);
   shade.addColorStop(0, "rgba(22,13,6,0.96)");
   shade.addColorStop(0.55, "rgba(22,13,6,0.82)");

@@ -1738,3 +1738,13 @@ body:not(.has-topbar) .toast {
   pointer-events: none;
   filter: saturate(0.6);
 }
+/* A tall result panel scrolls from its top instead of being cut off. */
+.result-screen {
+  display: flex;
+}
+.result-panel {
+  margin: auto;
+}
+.result-ribbon {
+  padding-right: 72px;
+}
