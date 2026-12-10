@@ -5,7 +5,7 @@
 // revealed in the next epoch.
 
 import { commitment, newSalt } from "../chain/commit.ts";
-import { nextEpoch, rpc, world, type Badge, type PastSeason, type WorldPlayer, type WorldReplay, type WorldStatus } from "../chain/realms.ts";
+import { badgeNFTs, badgeTokenId, nextEpoch, rpc, world, type Badge, type PastSeason, type WorldPlayer, type WorldReplay, type WorldStatus } from "../chain/realms.ts";
 import { ChainError } from "../chain/rpc.ts";
 import { address, call, connect, hasWallet, onAccount, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
@@ -572,6 +572,24 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
       replace(honors);
       return;
     }
+    // Which badges are already GRC721 tokens; null while badges721 is not live.
+    let nfts: string[] | null = null;
+    if (who && mine.length) nfts = await badgeNFTs.claimed(who).catch(() => null);
+    const nft = ([season, rank]: Badge) => {
+      if (!nfts) return null;
+      const id = badgeTokenId(season, rank);
+      if (nfts.includes(id)) return external(gnowebUrl(config.badges), `NFT ${id}`);
+      return h(
+        "button.chip",
+        {
+          title: "Mint this badge as a soulbound GRC721 token",
+          onclick: async () => {
+            if (await send("Claim", [String(season)], 20_000_000, `Badge ${id} is now a GRC721 token.`, config.badges)) void renderHonors();
+          },
+        },
+        "Claim NFT",
+      );
+    };
     if (!past.length && !mine.length) {
       replace(honors);
       return;
@@ -579,7 +597,13 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     replace(
       honors,
       h("div.group-title", "Past seasons ", external(gnowebUrl(config.world, "badges"), "Badges")),
-      mine.length ? h("p", "Your badges: ", ...mine.map(([season, rank, score]) => h("span.badge", { title: `Rank ${rank}, ${score} points` }, `${medal(rank)} S${season}`))) : null,
+      mine.length
+        ? h(
+            "div.my-badges",
+            h("span", "Your badges:"),
+            ...mine.map((bg) => h("span.my-badge", h("span.badge", { title: `Rank ${bg[1]}, ${bg[2]} points` }, `${medal(bg[1])} S${bg[0]}`), nft(bg))),
+          )
+        : null,
       ...past.slice(0, 3).map((r) =>
         h(
           "div.pact-row",
@@ -604,13 +628,13 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     }
   }
 
-  async function send(func: string, args: string[], gas: number, done: string): Promise<boolean> {
+  async function send(func: string, args: string[], gas: number, done: string, pkg = config.world): Promise<boolean> {
     sending = true;
     renderAction();
     chip.className = "world-chip wait";
     replace(chip, h("span.spinner"), h("div", h("b", "Confirm in Adena…"), h("small", "One transaction, a fraction of a test GNOT")));
     try {
-      await call(config.world, func, args, gas);
+      await call(pkg, func, args, gas);
       toast(done, "ok");
       return true;
     } catch (err) {

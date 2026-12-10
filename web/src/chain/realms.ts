@@ -72,6 +72,12 @@ export const world = {
   replay: (turn: number) => rpc.json<WorldReplay>(config.world, `Replay(${turn})`),
 };
 
+// badges721 mints season badges as soulbound GRC721 tokens, "S<season>-R<rank>".
+export const badgeNFTs = {
+  claimed: (addr: string) => rpc.json<string[]>(config.badges, `Claimed(${quote(addr)})`),
+};
+export const badgeTokenId = (season: number, rank: number): string => `S${season}-R${rank}`;
+
 export interface ArenaPlayer {
   player: number;
   hexes: number;
