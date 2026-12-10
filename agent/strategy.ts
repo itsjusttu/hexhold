@@ -6,7 +6,7 @@
 // It is deliberately simple and readable: a starting point to fork, not the
 // best possible player. The chain checks every order; a bad guess is refused.
 
-import { grid } from "../web/src/game/hex.ts";
+import { distance, grid } from "../web/src/game/hex.ts";
 import type { Order } from "../web/src/game/orders.ts";
 import { Building, buildings, maxOrders, Terrain, total, unitTypes, type Units } from "../web/src/game/rules.ts";
 import type { Board } from "../web/src/game/world.ts";
@@ -31,6 +31,21 @@ const terrainValue = [2, 2, 2, 0, 6, 12];
 const terrainDefense = [0, 25, 50, 0, 0, 0];
 // beats[c] is the class c is strong against: spear > rider > archer > spear.
 const beatenBy = [2, 0, 1];
+
+// neighbours lists the other players by how close their land comes to mine,
+// nearest first.
+export function neighbours(b: Board, me: number): number[] {
+  const g = grid(b.radius);
+  const mine = b.tiles.flatMap((t, i) => (t.owner === me ? [g.coord(i)] : []));
+  const gap = new Map<number, number>();
+  b.tiles.forEach((t, i) => {
+    if (t.owner === 0 || t.owner === me) return;
+    const [q, r] = g.coord(i);
+    const d = Math.min(...mine.map(([mq, mr]) => distance(q, r, mq, mr)));
+    gap.set(t.owner, Math.min(gap.get(t.owner) ?? Infinity, d));
+  });
+  return [...gap.entries()].sort((x, y) => x[1] - y[1]).map(([p]) => p);
+}
 
 export function candidates(s: Situation): Candidate[] {
   const b = expect(s);

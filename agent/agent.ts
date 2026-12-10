@@ -20,10 +20,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { commitment, newSalt } from "../web/src/chain/commit.ts";
 import { format, parse } from "../web/src/game/orders.ts";
 import { addRules, maxOrders, type RulesJson } from "../web/src/game/rules.ts";
-import { decodeHex } from "../web/src/game/world.ts";
+import { decodeHex, type Board } from "../web/src/game/world.ts";
 import { pick } from "./llm.ts";
 import { Mcp, ToolError } from "./mcp.ts";
-import { candidates, choose } from "./strategy.ts";
+import { candidates, choose, neighbours } from "./strategy.ts";
 
 const ns = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold";
 const world = process.env.WORLD_REALM ?? `${ns}/world/v5`;
@@ -147,6 +147,7 @@ async function epoch(me: string, read: Read, call: Call): Promise<string> {
   if (open <= s.turns) {
     const board = decodeHex(await read("State()"));
     const partners = new Set((s.treaties ?? []).flatMap(([a, b]) => (a === seat.player ? [b] : b === seat.player ? [a] : [])));
+    await offerPeace(s, seat.player, board, partners, call);
     const list = candidates({ board, me: seat.player, turn: open, pending: reveal ? parse(reveal.orders) : [], partners });
     let orders = choose(list);
     if (process.env.AGENT_LLM === "1" && list.length) {
@@ -186,6 +187,15 @@ async function answerOffers(s: Status, me: number, call: Call): Promise<void> {
     const honest = !s.players[from - 1]?.broke;
     log(await call(world, honest ? "Propose" : "Cancel", [String(from)]));
   }
+}
+
+// offerPeace keeps one treaty: with no partner and no offer out, it offers
+// peace to the nearest player who has never broken a treaty. House bots
+// accept while they have room.
+async function offerPeace(s: Status, me: number, board: Board, partners: Set<number>, call: Call): Promise<void> {
+  if (partners.size > 0 || (s.offers ?? []).some(([from]) => from === me)) return;
+  const other = neighbours(board, me).find((p) => !s.players[p - 1]?.broke);
+  if (other) log(await call(world, "Propose", [String(other)]));
 }
 
 // register puts the agent on the agent leaderboard, once per address.
