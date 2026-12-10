@@ -9,7 +9,7 @@ import { OrderEditor } from "./orders.ts";
 import { sfx } from "./sfx.ts";
 
 export class CommandBar extends OrderEditor {
-  onSuggest: () => void = () => {};
+  onSuggest: (() => void) | null = () => {};
 
   constructor(host: ConstructorParameters<typeof OrderEditor>[0]) {
     super(host);
@@ -86,7 +86,7 @@ export class CommandBar extends OrderEditor {
   protected override draw(): void {
     const tools = h(
       "div.bar-tools",
-      h("button.iconbtn", { onclick: () => this.onSuggest(), title: "Suggest: let a house bot plan this turn", "aria-label": "Suggest" }, icon("suggest")),
+      this.onSuggest ? h("button.iconbtn", { onclick: () => this.onSuggest?.(), title: "Suggest: let a house bot plan this turn", "aria-label": "Suggest" }, icon("suggest")) : null,
       h("button.iconbtn", { onclick: () => this.undo(), disabled: !this.orders.length, title: "Undo the last order", "aria-label": "Undo" }, icon("undo")),
     );
     if (this.selected < 0 || !this.board) {

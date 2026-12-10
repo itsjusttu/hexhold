@@ -453,6 +453,8 @@ export class ThreeView implements BoardView {
     const color = playerColor(owner);
     const obj = troops(units, color);
     const el = labelElement("troop-label", String(total(units)), color);
+    // A band of one or two is common and says little: a small, quiet badge.
+    if (total(units) <= 2) el.classList.add("small");
     el.title = unitsText(units);
     const label = new CSS2DObject(el);
     label.position.set(0, 0.55, 0);
@@ -629,7 +631,9 @@ export class ThreeView implements BoardView {
         if (house) await this.anim.tween(400, (k) => house.scale.set(1, Math.max(0.01, 1 - k), 1), ease.out);
       }
       this.setTroops(dest, captured.player, step.after.tiles[dest].units);
-      await Promise.all([this.claim(dest, captured.player), this.wave(dest, captured.player), this.swapFlag(dest, captured.prev, captured.player)]);
+      // The flag finishes on its own while the turn goes on.
+      void this.swapFlag(dest, captured.prev, captured.player);
+      await Promise.all([this.claim(dest, captured.player), this.wave(dest, captured.player)]);
     } else {
       await this.anim.wait(150);
     }
@@ -685,7 +689,7 @@ export class ThreeView implements BoardView {
     }
     const flag = pole(to);
     await this.anim.tween(450, (k) => flag.scale.set(1, Math.max(0.01, k), 1), ease.back);
-    await this.anim.wait(600);
+    await this.anim.wait(400);
     await this.anim.tween(250, (k) => flag.scale.setScalar(Math.max(0.01, 1 - k)), ease.out);
     flag.removeFromParent();
   }

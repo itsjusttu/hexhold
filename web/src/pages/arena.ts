@@ -56,6 +56,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   const log = new TurnLog("Your turns will be told here.");
   log.me = you;
   const player = new TurnPlayer(host, log);
+  player.me = you;
   const bar = new CommandBar(host);
   host.onPick = (tile) => {
     if (!busy) sfx("tap");
@@ -308,7 +309,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       [
         { text: "These are your troops, at your keep. Tap them.", at: () => onMap(keep), done: atKeep },
         {
-          text: "Gold hexes are where they can march. Tap one to send them.",
+          text: "The glowing hexes are where they can march. Tap one to send them.",
           at: () => (atKeep() ? onMap(goal()) : onMap(keep)),
           done: () => has("M"),
         },
@@ -341,6 +342,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   async function endTurn(): Promise<void> {
     if (busy || !sim || sim.over) return;
     sfx("turn");
+    banner.classList.remove("on");
     const orders = format(bar.orders);
     const next = [...moves, orders];
     bar.deselect();

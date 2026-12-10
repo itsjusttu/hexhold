@@ -1748,3 +1748,232 @@ body:not(.has-topbar) .toast {
 .result-ribbon {
   padding-right: 72px;
 }
+.troop-label.small {
+  padding: 0 5px;
+  border-width: 1px;
+  font: 700 10px/13px system-ui, sans-serif;
+  opacity: 0.72;
+}
+
+/* ---- stage d: season world ---- */
+
+.world-chip {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(620px, calc(100vw - 20px));
+  padding: 7px 16px 7px 10px;
+  border-radius: 18px;
+  background: rgba(28, 18, 10, 0.94);
+  border: 2px solid var(--brass-lo);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  color: var(--parch);
+}
+.world-chip > .icon,
+.world-chip > .spinner {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  color: var(--brass-hi);
+}
+.world-chip b {
+  display: block;
+  font: 800 16px system-ui, sans-serif;
+}
+.world-chip small {
+  display: block;
+  color: var(--parch-2);
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+.world-chip.go {
+  border-color: var(--brass);
+}
+.world-chip.go b {
+  color: var(--brass-hi);
+}
+.world-chip.warn {
+  border-color: #d2452f;
+  background: rgba(70, 16, 8, 0.95);
+}
+.world-chip.warn > .icon {
+  color: #ff8a70;
+}
+.world-chip.wait > .icon {
+  color: #9fd0ff;
+}
+.world-chip.replay > .icon {
+  color: #b8f5a8;
+}
+.wallet-chip {
+  cursor: pointer;
+  font: inherit;
+  color: var(--parch);
+}
+.wallet-chip b {
+  font-size: 13px;
+}
+.seat-chip .dot {
+  width: 14px;
+  height: 14px;
+}
+.endturn.warn {
+  background: radial-gradient(circle at 50% 30%, #ffb59e, #e0573c 60%, #a8321e);
+  border-color: #6d1a0c;
+  color: #fff;
+}
+.endturn[hidden] {
+  display: none;
+}
+.endturn .endturn-label {
+  max-width: 76px;
+  text-align: center;
+  line-height: 1.05;
+}
+.note-bar .bar-hint {
+  white-space: normal;
+  line-height: 1.35;
+}
+.note-bar .army {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.onboard {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+.onboard-steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.onboard-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  background: rgba(243, 230, 200, 0.07);
+  border: 1px solid rgba(216, 162, 74, 0.35);
+}
+.onboard-step b {
+  display: block;
+  color: var(--parch);
+  font-size: 14px;
+}
+.onboard-step small {
+  display: block;
+  color: var(--parch-2);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.onboard-step a {
+  color: var(--brass-hi);
+}
+.onboard-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--brass);
+  color: var(--ink-2);
+  font: 900 14px system-ui, sans-serif;
+}
+.onboard-step.done .onboard-n {
+  background: #3f8f3a;
+  color: #fff;
+}
+.onboard-n .icon {
+  width: 16px;
+  height: 16px;
+}
+.onboard-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--parch-2);
+  font-size: 12.5px;
+}
+.onboard-note .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--brass-hi);
+}
+.world .standing .dot {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.world .standing-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.world .drawer select {
+  max-width: 140px;
+}
+.world .pact-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  margin: 6px 0;
+}
+
+@media (max-width: 520px) {
+  .world-chip {
+    top: 60px;
+    padding: 6px 10px 6px 8px;
+  }
+  .world-chip b {
+    font-size: 14px;
+  }
+  .world-chip small {
+    font-size: 11.5px;
+  }
+  .onboard-steps {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .onboard-step {
+    padding: 4px 8px;
+  }
+  .wallet-chip b {
+    display: none;
+  }
+  .world .hud-stats .seat-chip {
+    display: none;
+  }
+}
+.onboard-step small b {
+  display: inline;
+  font-size: inherit;
+}
+.world-chip {
+  width: max-content;
+}
+.note-bar > .chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.note-bar > .chip .icon {
+  width: 16px;
+  height: 16px;
+}

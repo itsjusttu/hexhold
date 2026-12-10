@@ -95,7 +95,11 @@ export class Coach {
     const bw = this.bubble.offsetWidth;
     const bh = this.bubble.offsetHeight;
     const left = Math.max(10, Math.min(box.width - bw - 10, x - bw / 2));
-    const top = r === 0 ? y - bh / 2 : y > box.height * 0.5 ? y - r - bh - 14 : y + r + 14;
+    // Beside a button, the line sits next to it. On the map it keeps to the
+    // far edge of the screen, clear of the ringed hex and its neighbours.
+    const onMap = !(at instanceof HTMLElement);
+    const top =
+      r === 0 ? y - bh / 2 : onMap ? (y > box.height * 0.5 ? 70 : box.height - bh - 180) : y > box.height * 0.5 ? y - r - bh - 14 : y + r + 14;
     this.bubble.style.left = `${left}px`;
     this.bubble.style.top = `${Math.max(64, Math.min(box.height - bh - 10, top))}px`;
   }
