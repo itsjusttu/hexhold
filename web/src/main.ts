@@ -1,8 +1,10 @@
 import "./style.css";
+import "./hud.css";
 import { address, connect, hasWallet, onAccount, WalletError } from "./chain/wallet.ts";
 import { config, gnowebUrl } from "./config.ts";
 import { arenaPage } from "./pages/arena.ts";
 import { landingPage } from "./pages/landing.ts";
+import { playPage } from "./pages/play.ts";
 import { worldPage } from "./pages/world.ts";
 import { external, h, replace, toast } from "./ui/dom.ts";
 
@@ -10,6 +12,7 @@ type Page = (root: HTMLElement, args: string[]) => Promise<() => void>;
 
 const routes: Record<string, Page> = {
   "": landingPage,
+  play: playPage,
   arena: arenaPage,
   world: worldPage,
 };
@@ -23,10 +26,8 @@ const nav = h(
   h("a", { href: "#/world", "data-route": "world" }, "Season world"),
   external(gnowebUrl(config.world), "gnoweb", "dim"),
 );
-app.append(
-  h("header.topbar", h("a.brand", { href: "#/" }, h("img", { src: "/favicon.svg", alt: "" }), h("span", "Hexhold")), nav, walletButton),
-  main,
-);
+const topbar = h("header.topbar", h("a.brand", { href: "#/" }, h("img", { src: "/favicon.svg", alt: "" }), h("span", "Hexhold")), nav, walletButton);
+app.append(topbar, main);
 
 function showWallet(a: string): void {
   walletButton.textContent = a ? `${a.slice(0, 7)}…${a.slice(-4)}` : hasWallet() ? "Connect Adena" : "Get Adena";
@@ -54,6 +55,9 @@ async function route(): Promise<void> {
   const run = ++generation;
   leave?.();
   leave = undefined;
+  // Only the season world still has the site bar; the game screens draw their own.
+  topbar.hidden = name !== "world";
+  document.body.classList.toggle("has-topbar", name === "world");
   for (const a of nav.querySelectorAll<HTMLAnchorElement>("a[data-route]")) a.classList.toggle("on", a.dataset.route === name);
   const root = h("div.page");
   replace(main, root);

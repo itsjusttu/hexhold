@@ -87,7 +87,15 @@ export const total = (u: Units): number => u[0] + u[1] + u[2];
 // playerHue matches PlayerColor in gno/p/view: hsl((p*137+83) % 360, 65%, 48%).
 export const playerHue = (p: number): number => (p * 137 + 83) % 360;
 export const playerColor = (p: number): string =>
-  p === 0 ? "hsl(30, 8%, 52%)" : `hsl(${playerHue(p)}, 65%, 48%)`;
+  p === 0 ? "hsl(30, 8%, 52%)" : (colorOverride[p] ?? `hsl(${playerHue(p)}, 65%, 48%)`);
+
+// A quick battle paints its seats in the factions' colours; setSeatColors(null)
+// goes back to the colours gnoweb uses.
+let colorOverride: Record<number, string> = {};
+export function setSeatColors(colors: string[] | null): void {
+  colorOverride = {};
+  colors?.forEach((c, k) => (colorOverride[k + 1] = c));
+}
 
 export function unitsText(u: Units): string {
   const parts: string[] = [];

@@ -10,6 +10,13 @@ import { dot, h, replace } from "./dom.ts";
 
 const preference = () => localStorage.getItem("hexhold:view");
 
+// setViewPreference stores the map kind and tells every board on the page.
+export function setViewPreference(kind: "3d" | "2d"): void {
+  localStorage.setItem("hexhold:view", kind);
+  window.dispatchEvent(new CustomEvent("hexhold:view", { detail: kind }));
+}
+export const viewPreference = (): "3d" | "2d" => (preference() === "2d" || !webglAvailable() ? "2d" : "3d");
+
 export class BoardHost {
   readonly el: HTMLDivElement;
   view!: BoardView;
@@ -20,12 +27,17 @@ export class BoardHost {
   private pick: (tile: number) => void = () => {};
   private covers: HTMLElement[] = [];
   private watcher = new ResizeObserver(() => this.measure());
+  private follow = (e: Event) => {
+    const kind = (e as CustomEvent<"3d" | "2d">).detail;
+    if (kind !== this.view.kind && (kind === "2d" || webglAvailable())) void this.remount(kind);
+  };
 
   private constructor() {
     this.el = h("div.board");
     this.toggle = h("button.viewswitch", { title: "Switch between the 3D and the flat map", onclick: () => this.switch() });
     this.el.append(this.card, this.toggle);
     this.watcher.observe(this.el);
+    window.addEventListener("hexhold:view", this.follow);
   }
 
   // cover names panels that float over the board; the map keeps clear of them.
@@ -72,13 +84,20 @@ export class BoardHost {
     this.measure();
   }
 
-  private async switch(): Promise<void> {
-    const next = this.view.kind === "3d" ? "2d" : "3d";
-    localStorage.setItem("hexhold:view", next);
-    this.view.dispose();
-    await this.mount(next);
-    if (this.state) this.view.show(this.state);
+  private switch(): void {
+    setViewPreference(this.view.kind === "3d" ? "2d" : "3d");
   }
+
+  private async remount(kind: "3d" | "2d"): Promise<void> {
+    this.view.dispose();
+    await this.mount(kind);
+    if (this.state) this.view.show(this.state);
+    this.onRemount();
+  }
+
+  // onRemount runs after the map changed between 3D and flat, so a page can
+  // put back what it drew on the old view.
+  onRemount: () => void = () => {};
 
   set onPick(cb: (tile: number) => void) {
     this.pick = cb;
@@ -121,6 +140,7 @@ export class BoardHost {
   }
 
   dispose(): void {
+    window.removeEventListener("hexhold:view", this.follow);
     this.watcher.disconnect();
     this.view.dispose();
     this.el.remove();

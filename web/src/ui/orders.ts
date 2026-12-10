@@ -16,11 +16,11 @@ export class OrderEditor {
   // breaks says whether marching onto a hex of the given owner breaks a treaty.
   breaks: (owner: number) => boolean = () => false;
 
-  private host: BoardHost;
-  private board?: Board;
-  private player = 0;
-  private selected = -1;
-  private march: Units = [0, 0, 0];
+  protected host: BoardHost;
+  protected board?: Board;
+  protected player = 0;
+  protected selected = -1;
+  protected march: Units = [0, 0, 0];
   private recruitCounts: number[] = [1, 1, 1];
   enabled = true;
 
@@ -42,12 +42,12 @@ export class OrderEditor {
     return (p?.gold ?? 0) - this.orders.reduce((s, o) => s + cost(o, this.army), 0);
   }
 
-  private get army(): Units {
+  protected get army(): Units {
     return this.board?.players[this.player - 1]?.army ?? basicArmy;
   }
 
   // units is what stands on hex i once the planned orders before it run.
-  private unitsAt(i: number): Units {
+  protected unitsAt(i: number): Units {
     const u = [...this.board!.tiles[i].units] as Units;
     for (const o of this.orders) {
       if (o.kind === "R" && o.tile === i) u[o.cls] += o.count;
@@ -56,7 +56,7 @@ export class OrderEditor {
     return u;
   }
 
-  private targets(i: number): number[] {
+  protected targets(i: number): number[] {
     const b = this.board!;
     if (total(this.unitsAt(i)) === 0) return [];
     return grid(b.radius)
@@ -81,7 +81,7 @@ export class OrderEditor {
     this.render();
   }
 
-  private add(o: Order): void {
+  protected add(o: Order): void {
     if (this.orders.length >= maxOrders) return;
     this.orders = [...this.orders, o];
     if (this.selected >= 0) this.march = this.unitsAt(this.selected);
@@ -116,6 +116,11 @@ export class OrderEditor {
     const view = this.host.view;
     view.setPlan(this.marks(), this.player);
     view.select(this.selected, this.selected >= 0 ? this.targets(this.selected) : []);
+    this.draw();
+  }
+
+  // draw fills the editor's element; the HUD's bottom bar draws its own.
+  protected draw(): void {
     replace(this.el, this.selected >= 0 ? this.actions(this.selected) : h("p.hint", "Click one of your hexes to give it orders."), this.list());
   }
 
