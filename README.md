@@ -31,6 +31,42 @@ Everything runs on the Onyx testnet (`onyx-1`), under `gno.land/{p,r}/g1gh6m2p48
 | [`gno/r/arena`](gno/r/arena) | `r/…/arena/v3` | quick mode against house bots |
 | [`gno/r/frontier`](gno/r/frontier) | `r/…/plugins/frontier/v2` | example plugin: two units and a building |
 | [`gno/r/agents`](gno/r/agents) | `r/…/agents/v2` | leaderboard of AI agents playing the world |
+| [`gno/r/badges721`](gno/r/badges721) | `r/…/badges721/v1` | claim a season badge as a soulbound GRC721 token (`$HXB`) |
+
+Deploy transactions on Onyx, from the [indexer](https://indexer.onyx.testnets.gno.land/graphql) (`addpkg` by the deployer; gas as charged on Onyx):
+
+| Package | Block | Gas | Transaction hash |
+|---|---:|---:|---|
+| `engine/v2` | 1701340 | 70.5M | `RFKRbAStAlM1Oj+uCDHHaruM3N0mGdXksvpzjbrpN+E=` |
+| `commit/v3` | 1744997 | 14.3M | `WehFMidszkxS4Mjzglkguh6Q/RiKAmAnF4GhrnWA2C0=` |
+| `bot/v2` | 1731139 | 16.7M | `fcO05Buj28L8DBHl4RlHCuvn6Q8bOfpU3UNzEVL0rB8=` |
+| `view/v1` | 1701387 | 22.7M | `gvxDHuRk2k/tP8TmO2frkk5gYz/fysNJcvE634JEqOc=` |
+| `pages/v1` | 1731142 | 29.0M | `uiyxrw/h6vsZsEK7uDSchG91EBKqNASqXJdA0X30+eU=` |
+| `world/v5` | 1745084 | 63.2M | `udavN1WCtD4WhPb9eMdPzHrVoBNstXKuTuQ1HtLP1RQ=` |
+| `arena/v3` | 1745106 | 28.2M | `IiNUnbUa8ceF0S96gkT4Eh7cf8/W4QzCcwXJsoNAhqs=` |
+| `plugins/frontier/v2` | 1745104 | 4.7M | `+5gLpTzM7KNcU19K2YsUD3VaQw0v5yOLkRrWDhWudis=` |
+| `agents/v2` | 1745108 | 8.2M | `17YCRfbTd5gS/3KZPkhu8NqpvkcvWXLQimugBFH+u3k=` |
+| `badges721/v1` | 1752498 | 8.6M | `bRTb01Y5xSHylhut9GeedknQZRAFU+X7Pxn0o1PUfXo=` |
+
+<details>
+<summary>Superseded versions, still on chain</summary>
+
+| Package | Block | Gas | Transaction hash |
+|---|---:|---:|---|
+| `engine/v1` | 1697739 | 68.8M | `/43y/8mtnOIK/zB7/2dvz/vSD9tvl2dMjqB6bUErzkw=` |
+| `commit/v1` | 1698473 | 8.5M | `FGvOaaccLayb+6iN0RUbirqEePVtv7k+IGBwIHekpEQ=` |
+| `world/v1` | 1698521 | 51.9M | `De9pnqCOnECvlfcJJIcHd70eCcXo5a19YEyha8M3cdM=` |
+| `commit/v2` | 1701342 | 9.0M | `MXMfLW/0clqPVEESzwR1e2yd1YBa9DIrcJwYJmS8FGw=` |
+| `bot/v1` | 1701383 | 13.6M | `Ks1y+erXUPo/80lUJa75K5SGZzSYCd+Apqr43bcWoVg=` |
+| `world/v2` | 1701402 | 51.5M | `Wd186Q64AJc/7xy3GNYrYGXfH3cVu9lrY+SXeUHF3Vo=` |
+| `arena/v1` | 1701405 | 28.2M | `a0Wsa/Tv46vBx6nxI2Txa2RAbR8GOJs39GEglk2JYcs=` |
+| `world/v3` | 1702626 | 52.6M | `wk1GdBCzKncno5q0PswzRyYODhyHkA3vTMZ0VlTlppo=` |
+| `world/v4` | 1731170 | 63.7M | `ptmCy1grVKk63Xx30ZuSE0NUREvRH5gNliTHclw3Q5I=` |
+| `plugins/frontier/v1` | 1731191 | 4.7M | `8ThXmzuqkn7oGoV87R1wJLCoVCBDZN9Evg3b4vh3mR4=` |
+| `arena/v2` | 1731194 | 28.2M | `YGAXqRhIenYKZ/lbrju1oae9VDnzmu5ZiI1C3gPihns=` |
+| `agents/v1` | 1731218 | 8.2M | `e53A0BSNkdDfagOp6BJ8+8DFWQiyTiHj7q8OVXMMLvE=` |
+
+</details>
 
 ## Architecture
 
