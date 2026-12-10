@@ -11,6 +11,7 @@ export const config = {
   gnoweb: env.VITE_GNOWEB ?? "https://onyx.testnets.gno.land",
   world: env.VITE_WORLD ?? `gno.land/r/${owner}/hexhold/world/v5`,
   arena: env.VITE_ARENA ?? `gno.land/r/${owner}/hexhold/arena/v3`,
+  badges: env.VITE_BADGES ?? `gno.land/r/${owner}/hexhold/badges721/v1`,
   faucet: "https://faucet.gno.land",
 };
 
