@@ -2,17 +2,26 @@
    Skin: a war table in the Gnome Tavern. Dark wood, brass and parchment. */
 
 :root {
-  --wood-0: #1c120a;
-  --wood-1: #2b1c10;
-  --wood-2: #3e2915;
-  --wood-3: #5b3d1f;
-  --brass: #d8a24a;
-  --brass-hi: #f7d58a;
-  --brass-lo: #8f6320;
-  --parch: #f3e6c8;
-  --parch-2: #e5d2a6;
-  --ink-2: #2a1c10;
-  --ink-soft: #6b5235;
+  /* One palette: charcoal stone panels, bronze edges, ivory text. Gold is
+     for the selection and the main button, red for foes and danger, green for
+     gains. */
+  --wood-0: #121110;
+  --wood-1: #1c1a18;
+  --wood-2: #282522;
+  --wood-3: #37332e;
+  --stone: linear-gradient(180deg, rgba(40, 37, 34, 0.94), rgba(24, 22, 20, 0.95));
+  --edge: rgba(176, 138, 86, 0.55);
+  --brass: #c9a05a;
+  --brass-hi: #e8cf98;
+  --brass-lo: #7a5d3a;
+  --parch: #ede5d3;
+  --parch-2: #c4baa5;
+  --ink-2: #1e1a14;
+  --ink-soft: #9d937f;
+  --good: #5f9a52;
+  --good-hi: #9fd08e;
+  --bad: #b8483a;
+  --bad-hi: #e88a78;
   --hud-pad: max(10px, env(safe-area-inset-left));
 }
 
@@ -44,7 +53,7 @@ body:not(.has-topbar) .toasts {
   transform: translateX(-50%);
 }
 body:not(.has-topbar) .toast {
-  background: rgba(28, 18, 10, 0.94);
+  background: rgba(26, 24, 21, 0.94);
   border-color: var(--brass-lo);
   color: var(--parch);
 }
@@ -164,17 +173,31 @@ body:not(.has-topbar) .toast {
   width: 44px;
   height: 44px;
   padding: 0;
-  border: 2px solid var(--brass-lo);
+  border: 1px solid var(--edge);
   border-radius: 50%;
   background: radial-gradient(circle at 50% 35%, var(--wood-3), var(--wood-1));
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45);
-  color: var(--brass-hi);
+  color: var(--parch);
   cursor: pointer;
   flex: none;
 }
 .iconbtn:hover {
-  border-color: var(--brass);
+  border-color: var(--brass-hi);
   text-decoration: none;
+}
+.hud-rail .iconbtn,
+.hud-top .iconbtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.hud-rail .iconbtn:hover,
+.hud-top .iconbtn:hover {
+  background: rgba(255, 248, 230, 0.08);
+  border-color: var(--edge);
 }
 .iconbtn:disabled {
   opacity: 0.4;
@@ -224,7 +247,7 @@ body:not(.has-topbar) .toast {
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(20, 10, 4, 0.55) 75%, rgba(20, 10, 4, 0.9) 100%);
+    radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(18, 16, 14, 0.55) 75%, rgba(18, 16, 14, 0.9) 100%);
   box-shadow: inset 0 0 0 10px var(--wood-1), inset 0 0 0 12px var(--brass-lo);
   z-index: 1;
 }
@@ -251,7 +274,7 @@ body:not(.has-topbar) .toast {
   width: min(900px, 130vw);
   height: min(620px, 90vh);
   transform: translate(-50%, -50%);
-  background: radial-gradient(closest-side, rgba(20, 10, 4, 0.72), rgba(20, 10, 4, 0.45) 60%, transparent);
+  background: radial-gradient(closest-side, rgba(18, 16, 14, 0.72), rgba(18, 16, 14, 0.45) 60%, transparent);
   z-index: -1;
   pointer-events: none;
 }
@@ -328,7 +351,7 @@ body:not(.has-topbar) .toast {
   gap: 8px;
   padding: 6px 14px;
   border-radius: 999px;
-  background: rgba(28, 18, 10, 0.82);
+  background: rgba(26, 24, 21, 0.82);
   border: 1px solid var(--brass-lo);
   font: 600 13px system-ui, sans-serif;
 }
@@ -347,7 +370,7 @@ body:not(.has-topbar) .toast {
 
 .screen.table {
   background:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 196, 110, 0.22), transparent 60%),
+    radial-gradient(ellipse at 50% 0%, rgba(255, 220, 160, 0.14), transparent 60%),
     repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.18) 0 2px, transparent 2px 120px),
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 7px),
     linear-gradient(180deg, var(--wood-2), var(--wood-1));
@@ -396,7 +419,7 @@ body:not(.has-topbar) .toast {
   align-items: flex-start;
   padding: 22px 22px 20px;
   border-radius: 20px;
-  background: linear-gradient(180deg, var(--parch), var(--parch-2));
+  background: var(--stone);
   border: 3px solid var(--brass-lo);
   box-shadow: 0 6px 0 var(--wood-0), 0 16px 30px rgba(0, 0, 0, 0.45);
   color: var(--ink-2);
@@ -476,7 +499,7 @@ body:not(.has-topbar) .toast {
   border-radius: 18px;
   border: 3px solid var(--brass-lo);
   border-top: 8px solid var(--fc);
-  background: linear-gradient(180deg, var(--parch), var(--parch-2));
+  background: var(--stone);
   color: var(--ink-2);
   box-shadow: 0 5px 0 var(--wood-0), 0 12px 24px rgba(0, 0, 0, 0.4);
   cursor: pointer;
@@ -520,82 +543,167 @@ body:not(.has-topbar) .toast {
 .game {
   background: #0e151d;
 }
+/* The top bar: menu | stats over the turn status | wallet. A solid strip, so
+   nothing in it ever sits over the map. */
 .hud-top {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
   z-index: 5;
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 8px;
-  padding: max(8px, env(safe-area-inset-top)) var(--hud-pad) 8px;
-  background: linear-gradient(180deg, rgba(28, 18, 10, 0.92), rgba(28, 18, 10, 0.72) 70%, transparent);
-  pointer-events: none;
+  padding: max(6px, env(safe-area-inset-top)) var(--hud-pad) 6px;
+  background: var(--stone);
+  border-bottom: 1px solid var(--edge);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
-.hud-top > * {
-  pointer-events: auto;
+.hud-left,
+.hud-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.hud-right {
+  justify-content: flex-end;
+}
+.hud-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
 }
 .hud-stats {
-  flex: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-width: 0;
 }
-.hud-right {
-  display: flex;
-  gap: 6px;
-}
 .chip-stat {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 36px;
+  height: 32px;
   padding: 0 11px 0 8px;
   border-radius: 999px;
-  background: rgba(20, 12, 6, 0.78);
-  border: 1.5px solid var(--brass-lo);
-  font: 700 16px system-ui, sans-serif;
+  background: rgba(255, 248, 230, 0.05);
+  border: 1px solid var(--edge);
+  font: 700 15px system-ui, sans-serif;
   color: var(--parch);
   white-space: nowrap;
 }
+button.chip-stat {
+  cursor: pointer;
+}
 .chip-stat .icon {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
 }
 .chip-stat .plus {
   font-size: 12px;
-  color: #8ee08a;
+  color: var(--good);
 }
+/* The turn status, one line under the stats. */
 .hud-status {
-  position: absolute;
-  top: 64px;
-  left: 50%;
-  transform: translate(-50%, -8px);
-  z-index: 4;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 16px;
-  border-radius: 999px;
-  background: rgba(20, 12, 6, 0.85);
-  border: 1px solid var(--brass-lo);
-  font: 600 14px system-ui, sans-serif;
+  justify-content: center;
+  gap: 7px;
+  max-width: min(620px, calc(100vw - 2 * var(--hud-pad) - 120px));
+  min-height: 20px;
+  font: 13px/20px system-ui, sans-serif;
+  color: var(--parch-2);
   white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s, transform 0.2s;
 }
-.hud-status.on {
-  opacity: 1;
-  transform: translate(-50%, 0);
-  pointer-events: auto;
+.hud-status:empty {
+  display: none;
+}
+.hud-status > .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--parch-2);
+}
+.hud-status b {
+  color: var(--parch);
+  font-weight: 700;
+}
+.hud-status small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12.5px;
+  color: var(--ink-soft);
+}
+.hud-status small::before {
+  content: "· ";
+}
+.hud-status .spinner {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 .hud-status .link {
   color: var(--brass-hi);
   font-weight: 700;
+}
+.hud-status.go > .icon,
+.hud-status.go b {
+  color: var(--brass-hi);
+}
+.hud-status.warn > .icon,
+.hud-status.warn b {
+  color: var(--bad-hi);
+}
+
+/* The rail: one column of drawers on the right edge, in the same order on
+   every screen. Labels slide out on hover. */
+.hud-rail {
+  position: absolute;
+  right: var(--hud-pad);
+  top: 50%;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border-radius: 14px;
+  background: var(--stone);
+  border: 1px solid var(--edge);
+  transform: translateY(-50%);
+}
+.rail-btn {
+  position: relative;
+}
+.rail-btn::after {
+  content: attr(data-label);
+  position: absolute;
+  right: calc(100% + 12px);
+  top: 50%;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--stone);
+  border: 1px solid var(--edge);
+  color: var(--parch);
+  font: 600 13px system-ui, sans-serif;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(6px, -50%);
+  transition: opacity 0.15s, transform 0.15s;
+  pointer-events: none;
+}
+.rail-btn:hover::after,
+.rail-btn:focus-visible::after {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+.rail-btn.off .icon {
+  opacity: 0.4;
+  filter: grayscale(1);
 }
 
 .hud-bottom {
@@ -613,6 +721,17 @@ body:not(.has-topbar) .toast {
 .hud-bottom > * {
   pointer-events: auto;
 }
+/* Bottom right: Suggest and Undo, or the army picker, over the main button. */
+.hud-act {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+.hud-extra:empty {
+  display: none;
+}
 
 .bar {
   flex: 1;
@@ -625,7 +744,7 @@ body:not(.has-topbar) .toast {
   min-height: 76px;
   padding: 8px 10px;
   border-radius: 20px;
-  background: linear-gradient(180deg, rgba(62, 41, 21, 0.95), rgba(28, 18, 10, 0.96));
+  background: linear-gradient(180deg, rgba(44, 41, 37, 0.95), rgba(26, 24, 21, 0.96));
   border: 2px solid var(--brass-lo);
   box-shadow: inset 0 1px 0 rgba(255, 220, 160, 0.2), 0 10px 26px rgba(0, 0, 0, 0.5);
   overflow-x: auto;
@@ -651,7 +770,7 @@ body:not(.has-topbar) .toast {
   align-items: center;
   gap: 6px;
   padding-right: 10px;
-  border-right: 1px solid rgba(216, 162, 74, 0.35);
+  border-right: 1px solid rgba(176, 138, 86, 0.35);
 }
 .bar-info > .icon {
   width: 30px;
@@ -673,7 +792,7 @@ body:not(.has-topbar) .toast {
   display: flex;
   gap: 8px;
   padding-right: 10px;
-  border-right: 1px solid rgba(216, 162, 74, 0.35);
+  border-right: 1px solid rgba(176, 138, 86, 0.35);
 }
 .act {
   position: relative;
@@ -687,9 +806,9 @@ body:not(.has-topbar) .toast {
   padding: 0;
   border: 2px solid var(--brass-lo);
   border-radius: 14px;
-  background: linear-gradient(180deg, var(--parch), var(--parch-2));
+  background: var(--stone);
   box-shadow: 0 3px 0 var(--wood-0);
-  color: #2c4a73;
+  color: var(--parch);
   cursor: pointer;
   flex: none;
 }
@@ -722,7 +841,7 @@ body:not(.has-topbar) .toast {
   height: 13px;
 }
 .price.short {
-  color: #b3261e;
+  color: var(--bad-hi);
 }
 .act .badge {
   position: absolute;
@@ -739,9 +858,26 @@ body:not(.has-topbar) .toast {
 }
 .bar-tools {
   display: flex;
-  gap: 6px;
+  gap: 8px;
+}
+/* The bar shows only while a hex is selected. */
+.bar.idle {
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(16px);
+}
+.bar {
+  transition: opacity 0.18s, transform 0.18s;
+}
+.bar-close {
   margin-left: auto;
-  padding-left: 4px;
+  width: 36px;
+  height: 36px;
+}
+.endturn-time {
+  font: 700 12px/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
 }
 
 .endturn {
@@ -803,7 +939,7 @@ body:not(.has-topbar) .toast {
   flex-direction: column;
   gap: 10px;
   padding: 14px 14px max(14px, env(safe-area-inset-bottom));
-  background: linear-gradient(180deg, rgba(43, 28, 16, 0.98), rgba(28, 18, 10, 0.98));
+  background: linear-gradient(180deg, rgba(36, 33, 30, 0.98), rgba(26, 24, 21, 0.98));
   border-left: 3px solid var(--brass-lo);
   box-shadow: -14px 0 30px rgba(0, 0, 0, 0.45);
   transform: translateX(105%);
@@ -839,7 +975,7 @@ body:not(.has-topbar) .toast {
   margin-bottom: 6px;
 }
 .standing.me {
-  background: rgba(216, 162, 74, 0.22);
+  background: rgba(176, 138, 86, 0.22);
   outline: 1px solid var(--brass-lo);
 }
 .standing-rank {
@@ -895,7 +1031,7 @@ body:not(.has-topbar) .toast {
   overflow-y: auto;
   padding: 18px 20px 20px;
   border-radius: 22px;
-  background: linear-gradient(180deg, var(--parch), var(--parch-2));
+  background: var(--stone);
   border: 3px solid var(--brass-lo);
   box-shadow: 0 8px 0 var(--wood-0), 0 24px 50px rgba(0, 0, 0, 0.6);
   color: var(--ink-2);
@@ -1044,15 +1180,37 @@ body:not(.has-topbar) .toast {
     flex-direction: column;
     align-items: stretch;
   }
+  .hud-act {
+    order: -1;
+    align-self: flex-end;
+    flex-direction: row;
+    align-items: flex-end;
+  }
   .endturn {
-    position: absolute;
-    right: var(--hud-pad);
-    bottom: calc(100% - 4px);
     width: 78px;
     height: 78px;
   }
   .bar {
     width: 100%;
+  }
+  .bar.idle {
+    display: none;
+  }
+  .hud-rail {
+    top: calc(var(--hud-top, 80px) + 10px);
+    transform: none;
+    padding: 4px;
+    gap: 2px;
+  }
+  .hud-rail .iconbtn {
+    width: 38px;
+    height: 38px;
+  }
+  .rail-btn::after {
+    display: none;
+  }
+  .hud-status small {
+    display: none;
   }
   .act {
     width: 58px;
@@ -1085,7 +1243,7 @@ body:not(.has-topbar) .toast {
   line-height: 1;
 }
 .plan-label:hover .plan-x {
-  background: #b3261e;
+  background: var(--bad);
 }
 .target-label {
   padding: 2px 8px;
@@ -1111,21 +1269,21 @@ body:not(.has-topbar) .toast {
   max-width: 230px;
   padding: 8px 11px;
   border-radius: 12px;
-  background: linear-gradient(180deg, var(--parch), var(--parch-2));
+  background: var(--stone);
   border: 2px solid var(--brass-lo);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
   color: var(--ink-2);
   font: 13px/1.35 system-ui, sans-serif;
 }
 .hexcard .muted {
-  color: #6b5537;
+  color: var(--ink-soft);
 }
 .hexcard .icon {
   width: 18px;
   height: 18px;
   vertical-align: -4px;
   margin-right: 3px;
-  color: #6f4813;
+  color: var(--parch-2);
 }
 .hexcard-title {
   display: flex;
@@ -1155,8 +1313,8 @@ body:not(.has-topbar) .toast {
   align-items: center;
   height: 52px;
   border-radius: 14px;
-  background: rgba(243, 230, 200, 0.1);
-  border: 1px solid rgba(216, 162, 74, 0.45);
+  background: rgba(237, 229, 211, 0.1);
+  border: 1px solid rgba(176, 138, 86, 0.45);
 }
 .split-n {
   display: inline-flex;
@@ -1194,7 +1352,7 @@ body:not(.has-topbar) .toast {
   height: 44px;
   border-radius: 12px;
   border: 2px solid var(--brass-lo);
-  background: rgba(243, 230, 200, 0.12);
+  background: rgba(237, 229, 211, 0.12);
   font-size: 15px;
 }
 
@@ -1209,9 +1367,6 @@ body:not(.has-topbar) .toast {
   }
   .bar-info {
     display: none;
-  }
-  .bar-tools {
-    order: 2;
   }
   .bar-group.split {
     order: 3;
@@ -1258,7 +1413,7 @@ body:not(.has-topbar) .toast {
   content: "";
   position: absolute;
   inset: 0;
-  background: rgba(20, 12, 6, 0.55);
+  background: rgba(22, 20, 18, 0.55);
   backdrop-filter: blur(6px);
   z-index: 1;
 }
@@ -1297,7 +1452,7 @@ body:not(.has-topbar) .toast {
   width: min(440px, calc(100vw - 20px));
   padding: 10px 14px 12px;
   border-radius: 16px;
-  background: linear-gradient(180deg, var(--parch), var(--parch-2));
+  background: var(--stone);
   border: 3px solid var(--brass-lo);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
   color: var(--ink-2);
@@ -1322,7 +1477,7 @@ body:not(.has-topbar) .toast {
   font: 800 13px system-ui, sans-serif;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #6f4813;
+  color: var(--parch-2);
 }
 .fight-title .icon {
   width: 18px;
@@ -1346,13 +1501,13 @@ body:not(.has-topbar) .toast {
   gap: 5px;
   padding: 8px 4px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.35);
+  background: rgba(255, 248, 230, 0.06);
   border: 2px solid transparent;
   transition: all 0.3s 0.6s;
 }
 .fight-side.won {
-  border-color: #3f8f3a;
-  background: rgba(120, 200, 110, 0.25);
+  border-color: var(--good);
+  background: rgba(95, 154, 82, 0.22);
 }
 .fight-side.lost {
   filter: grayscale(0.4);
@@ -1377,10 +1532,10 @@ body:not(.has-topbar) .toast {
 .fight-unit .icon {
   width: 22px;
   height: 22px;
-  color: #6f4813;
+  color: var(--parch-2);
 }
 .fight-unit .loss {
-  color: #b3261e;
+  color: var(--bad-hi);
   font-size: 11px;
   margin-left: 1px;
 }
@@ -1402,8 +1557,8 @@ body:not(.has-topbar) .toast {
 .fight-bonus {
   padding: 0 5px;
   border-radius: 6px;
-  background: #2c4a73;
-  color: #fff;
+  background: rgba(255, 248, 230, 0.12);
+  color: var(--parch);
   font-size: 11px;
 }
 .die {
@@ -1456,7 +1611,7 @@ body:not(.has-topbar) .toast {
   max-width: min(640px, calc(100vw - 20px));
   padding: 9px 16px;
   border-radius: 16px;
-  background: rgba(28, 18, 10, 0.94);
+  background: rgba(26, 24, 21, 0.94);
   border: 2px solid var(--brass);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
   color: var(--parch);
@@ -1494,8 +1649,8 @@ body:not(.has-topbar) .toast {
   height: 16px;
 }
 .sum-chip.up {
-  background: rgba(80, 170, 80, 0.3);
-  color: #b8f5a8;
+  background: rgba(95, 154, 82, 0.3);
+  color: var(--good-hi);
 }
 .sum-chip.down {
   background: rgba(200, 60, 50, 0.3);
@@ -1527,7 +1682,7 @@ body:not(.has-topbar) .toast {
   width: min(330px, calc(100vw - 20px));
   padding: 12px 14px 10px;
   border-radius: 16px;
-  background: linear-gradient(180deg, var(--parch), var(--parch-2));
+  background: var(--stone);
   border: 3px solid var(--brass);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
   color: var(--ink-2);
@@ -1551,11 +1706,11 @@ body:not(.has-topbar) .toast {
   justify-content: flex-end;
 }
 .coach-count {
-  color: #6f4813;
+  color: var(--parch-2);
   font-weight: 800;
 }
 .coach .link {
-  color: #6f4813;
+  color: var(--brass-hi);
   text-decoration: underline;
   background: none;
   border: 0;
@@ -1585,7 +1740,7 @@ body:not(.has-topbar) .toast {
   position: relative;
   width: min(980px, 100%);
   border-radius: 22px;
-  background: linear-gradient(180deg, var(--wood-1, #3e2915), #1f140a);
+  background: linear-gradient(180deg, var(--wood-2), var(--wood-0));
   border: 3px solid var(--brass);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
   color: var(--parch);
@@ -1597,14 +1752,14 @@ body:not(.has-topbar) .toast {
   align-items: center;
   gap: 16px;
   padding: 18px 24px;
-  background: linear-gradient(90deg, rgba(216, 162, 74, 0.35), transparent);
+  background: linear-gradient(90deg, rgba(176, 138, 86, 0.35), transparent);
   border-bottom: 2px solid var(--brass-lo);
 }
 .result-ribbon h2 {
   margin: 0;
   font: 900 clamp(30px, 6vw, 48px) / 1 Georgia, serif;
   color: var(--brass-hi);
-  text-shadow: 0 3px 0 #4b300b;
+  text-shadow: 0 3px 0 rgba(0, 0, 0, 0.6);
 }
 .won .result-ribbon h2 {
   color: #ffe08a;
@@ -1640,8 +1795,8 @@ body:not(.has-topbar) .toast {
   align-items: center;
   padding: 8px 6px;
   border-radius: 12px;
-  background: rgba(243, 230, 200, 0.08);
-  border: 1px solid rgba(216, 162, 74, 0.4);
+  background: rgba(237, 229, 211, 0.08);
+  border: 1px solid rgba(176, 138, 86, 0.4);
 }
 .result-stat .icon {
   width: 22px;
@@ -1674,10 +1829,10 @@ body:not(.has-topbar) .toast {
   gap: 8px;
   padding: 6px 10px;
   border-radius: 10px;
-  background: rgba(243, 230, 200, 0.06);
+  background: rgba(237, 229, 211, 0.06);
 }
 .result-standings li.me {
-  background: rgba(216, 162, 74, 0.25);
+  background: rgba(176, 138, 86, 0.25);
   outline: 1px solid var(--brass);
 }
 .result-standings .standing-name {
@@ -1753,59 +1908,6 @@ body:not(.has-topbar) .toast {
 
 /* ---- stage d: season world ---- */
 
-.world-chip {
-  position: absolute;
-  top: 66px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 4;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  max-width: min(620px, calc(100vw - 20px));
-  padding: 7px 16px 7px 10px;
-  border-radius: 18px;
-  background: rgba(28, 18, 10, 0.94);
-  border: 2px solid var(--brass-lo);
-  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
-  color: var(--parch);
-}
-.world-chip > .icon,
-.world-chip > .spinner {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  color: var(--brass-hi);
-}
-.world-chip b {
-  display: block;
-  font: 800 16px system-ui, sans-serif;
-}
-.world-chip small {
-  display: block;
-  color: var(--parch-2);
-  font-size: 12.5px;
-  line-height: 1.3;
-}
-.world-chip.go {
-  border-color: var(--brass);
-}
-.world-chip.go b {
-  color: var(--brass-hi);
-}
-.world-chip.warn {
-  border-color: #d2452f;
-  background: rgba(70, 16, 8, 0.95);
-}
-.world-chip.warn > .icon {
-  color: #ff8a70;
-}
-.world-chip.wait > .icon {
-  color: #9fd0ff;
-}
-.world-chip.replay > .icon {
-  color: #b8f5a8;
-}
 .wallet-chip {
   cursor: pointer;
   font: inherit;
@@ -1819,8 +1921,8 @@ body:not(.has-topbar) .toast {
   height: 14px;
 }
 .endturn.warn {
-  background: radial-gradient(circle at 50% 30%, #ffb59e, #e0573c 60%, #a8321e);
-  border-color: #6d1a0c;
+  background: radial-gradient(circle at 50% 30%, #e7a28f, var(--bad) 60%, #7e2e20);
+  border-color: #4f1a10;
   color: #fff;
 }
 .endturn[hidden] {
@@ -1831,20 +1933,67 @@ body:not(.has-topbar) .toast {
   text-align: center;
   line-height: 1.05;
 }
-.note-bar .bar-hint {
-  white-space: normal;
-  line-height: 1.35;
-}
-.note-bar .army {
+/* Before joining, plugin unit types are picked over the Join button. */
+.hud-extra .army {
   display: flex;
-  gap: 6px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.onboard {
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  gap: 4px;
+  max-width: 220px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--stone);
+  border: 1px solid var(--edge);
+  font-size: 12px;
+}
+.hud-extra .army a {
+  color: var(--brass-hi);
+  text-align: center;
+}
+/* The first-steps card: shown once, folds into the Setup chip. */
+.setup-card {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  width: min(760px, calc(100vw - 2 * var(--hud-pad) - 120px));
+  padding: 10px 12px 12px;
+  border-radius: 16px;
+  background: var(--stone);
+  border: 1px solid var(--edge);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  transform: translateX(-50%);
+}
+.setup-card.on {
+  display: flex;
+}
+.setup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--parch);
+  font-size: 15px;
+}
+.setup-head .iconbtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: transparent;
+  box-shadow: none;
+}
+.setup-head .iconbtn .icon {
+  width: 18px;
+  height: 18px;
+}
+.setup-chip[hidden] {
+  display: none;
+}
+.setup-chip b {
+  font-size: 13px;
 }
 .onboard-steps {
   display: grid;
@@ -1860,8 +2009,8 @@ body:not(.has-topbar) .toast {
   gap: 8px;
   padding: 6px 8px;
   border-radius: 12px;
-  background: rgba(243, 230, 200, 0.07);
-  border: 1px solid rgba(216, 162, 74, 0.35);
+  background: rgba(237, 229, 211, 0.07);
+  border: 1px solid rgba(176, 138, 86, 0.35);
 }
 .onboard-step b {
   display: block;
@@ -1889,7 +2038,7 @@ body:not(.has-topbar) .toast {
   font: 900 14px system-ui, sans-serif;
 }
 .onboard-step.done .onboard-n {
-  background: #3f8f3a;
+  background: var(--good);
   color: #fff;
 }
 .onboard-n .icon {
@@ -1932,15 +2081,9 @@ body:not(.has-topbar) .toast {
 }
 
 @media (max-width: 520px) {
-  .world-chip {
-    top: 60px;
-    padding: 6px 10px 6px 8px;
-  }
-  .world-chip b {
-    font-size: 14px;
-  }
-  .world-chip small {
-    font-size: 11.5px;
+  .setup-card {
+    width: calc(100vw - 2 * var(--hud-pad));
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 92px);
   }
   .onboard-steps {
     grid-template-columns: 1fr;
@@ -1959,19 +2102,6 @@ body:not(.has-topbar) .toast {
 .onboard-step small b {
   display: inline;
   font-size: inherit;
-}
-.world-chip {
-  width: max-content;
-}
-.note-bar > .chip {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-.note-bar > .chip .icon {
-  width: 16px;
-  height: 16px;
 }
 /* The person's keep on the shared map. */
 .home-label {
@@ -2024,4 +2154,40 @@ body:not(.has-topbar) .toast {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+/* Panels that were parchment are stone now: their dark ink turns ivory. */
+.mode-card,
+.faction,
+.act,
+.sheet-card,
+.hexcard,
+.fight-card,
+.coach-bubble {
+  --ink-2: var(--parch);
+  --ink-soft: var(--parch-2);
+}
+/* A gold mine on the 3D map: a quiet pickaxe badge. */
+.mine-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(22, 20, 18, 0.72) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 20L15 10' stroke='%23ede5d3' stroke-width='2.4' stroke-linecap='round'/%3E%3Cpath d='M8 6.5c4.5-2.6 9-2 12 1.5-3.4-1-6.6-.6-9.4 1.4z' fill='%23ede5d3'/%3E%3C/svg%3E") center / 12px no-repeat;
+  border: 1px solid rgba(176, 138, 86, 0.7);
+  pointer-events: auto;
+}
+.board-labels.quiet .mine-mark {
+  opacity: 0.75;
+}
+/* Muted northern grading over the 3D map, and a soft dark edge. */
+.screen .board > canvas.board-canvas {
+  filter: saturate(0.88) sepia(0.05) contrast(1.03);
+}
+.screen.game .board::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: radial-gradient(ellipse 75% 70% at 50% 48%, transparent 60%, rgba(18, 17, 15, 0.34) 100%);
+  pointer-events: none;
 }

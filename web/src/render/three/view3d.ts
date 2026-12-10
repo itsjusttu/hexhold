@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { CSS2DObject, CSS2DRenderer } from "three/addons/renderers/CSS2DRenderer.js";
 import { Kind, winner, type GameEvent, type Step } from "../../game/events.ts";
 import { grid, type Grid } from "../../game/hex.ts";
-import { Building, total, unitsText, type Units } from "../../game/rules.ts";
+import { Building, Terrain, total, unitsText, type Units } from "../../game/rules.ts";
 import type { Army, Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
 import type { BoardView, Insets, PlanMark, Target } from "../view.ts";
@@ -59,7 +59,7 @@ export class ThreeView implements BoardView {
   private readonly scene = new THREE.Scene();
   private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 400);
   private readonly controls: OrbitControls;
-  private readonly sun = new THREE.DirectionalLight(0xffe2b5, 3.1);
+  private readonly sun = new THREE.DirectionalLight(0xffc690, 3.4);
   private readonly anim = new Animator();
   private readonly timer = new THREE.Timer();
   private readonly ray = new THREE.Raycaster();
@@ -111,9 +111,9 @@ export class ThreeView implements BoardView {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.1;
+    this.renderer.toneMappingExposure = 1.12;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.domElement.className = "board-canvas";
     host.appendChild(this.renderer.domElement);
 
@@ -149,8 +149,9 @@ export class ThreeView implements BoardView {
       this.cameraMove++;
     });
 
-    // A warm low sun and a cool sky fill: long soft shadows, readable shapes.
-    this.scene.add(new THREE.HemisphereLight(0xc4e4ff, 0x5c4a33, 1.05));
+    // A warm low sun and a cool, dim sky fill: long soft shadows, a late
+    // afternoon in the north.
+    this.scene.add(new THREE.HemisphereLight(0xb3c4d0, 0x544a3c, 1.0));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.radius = 3;
@@ -271,6 +272,13 @@ export class ThreeView implements BoardView {
 
       const props = scenery(t.terrain, i);
       props.position.set(x, top, z);
+      if (t.terrain === Terrain.Gold) {
+        // A gold mine is told by a small icon, not by gold paint.
+        const mark = new CSS2DObject(labelElement("mine-mark", ""));
+        mark.element.title = "Gold mine: more gold every turn";
+        mark.position.set(0.42, 0.3, -0.5);
+        props.add(mark);
+      }
       this.island.add(props);
       this.hexes.push({ top, owner: -1, building: 0, props });
     }
@@ -302,7 +310,9 @@ export class ThreeView implements BoardView {
     cam.near = 1;
     cam.far = extent * 6;
     cam.updateProjectionMatrix();
-    this.sun.position.set(-extent * 1.3, extent * 1.7, extent * 0.8);
+    // About 30 degrees above the horizon: long shadows that still leave the
+    // valleys readable.
+    this.sun.position.set(-extent * 1.6, extent * 1.1, extent * 0.9);
     this.frameCamera();
     if (first) this.flyIn();
   }
@@ -428,7 +438,8 @@ export class ThreeView implements BoardView {
     this.controls.minDistance = dist * 0.3;
     this.controls.maxDistance = dist * 1.5;
     this.camera.far = dist * 6;
-    this.scene.fog = new THREE.Fog(0xcfe6ee, dist * 1.6, dist * 3.6);
+    // Haze swallows the far sea, so the island floats in its own light.
+    this.scene.fog = new THREE.Fog(0xb0bcc6, dist * 1.2, dist * 3.2);
     this.camera.updateProjectionMatrix();
   }
 
@@ -1174,9 +1185,9 @@ function skyTexture(): THREE.Texture {
   c.height = 256;
   const ctx = c.getContext("2d")!;
   const grad = ctx.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0, "#5d9fd0");
-  grad.addColorStop(0.55, "#a9d2ea");
-  grad.addColorStop(1, "#e5f1f2");
+  grad.addColorStop(0, "#7f98aa");
+  grad.addColorStop(0.55, "#b4c1c4");
+  grad.addColorStop(1, "#d6d1c1");
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 2, 256);
   const tex = new THREE.CanvasTexture(c);

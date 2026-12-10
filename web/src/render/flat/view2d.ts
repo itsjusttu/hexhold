@@ -375,6 +375,7 @@ export class FlatView implements BoardView {
       }
       if (t.terrain === 3) this.glyph(x, y - s * 0.1, "▲", "#5f5a54", s * 0.6);
       if (t.terrain === 5) this.glyph(x + s * 0.4, y - s * 0.35, "♛", "#8a5a00", s * 0.45);
+      if (t.terrain === 4) this.glyph(x + s * 0.42, y - s * 0.38, "⛏", "#4a4136", s * 0.38);
       if (t.building > 0) this.glyph(x, y - s * 0.3, buildingLetter(t.building), t.building === Building.Keep ? playerColor(t.owner) : "#3b3127", s * 0.5);
       if (total(t.units) > 0) this.badge(x, y + s * 0.32, t.units, t.owner, 1);
     });

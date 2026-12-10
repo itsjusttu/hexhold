@@ -7,8 +7,8 @@ import * as THREE from "three";
 const seaLevel = -0.2;
 const bedLevel = -0.85;
 
-const shallow = new THREE.Color(0x26b3bf);
-const deep = new THREE.Color(0x1f6f9e);
+const shallow = new THREE.Color(0x5b93a6);
+const deep = new THREE.Color(0x355f86);
 
 export class Sea {
   readonly group = new THREE.Group();
@@ -74,7 +74,7 @@ export class Sea {
     const pos = geo.attributes.position;
     const colors = new Float32Array(pos.count * 3);
     const sand = new THREE.Color(0xcdb57c);
-    const dark = new THREE.Color(0x1a4f6e);
+    const dark = new THREE.Color(0x24414f);
     const c = new THREE.Color();
     for (let k = 0; k < pos.count; k++) {
       const off = Math.hypot(pos.getX(k), pos.getZ(k)) - coast;

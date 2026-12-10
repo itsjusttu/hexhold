@@ -17,6 +17,7 @@ export const palette = {
   rock: 0x8c867e,
   snow: 0xf4f6f8,
   gold: 0xffc93c,
+  ore: 0xa88a52,
   skin: 0xf0c9a0,
   neutral: 0x8c8378,
 };
@@ -347,7 +348,7 @@ export function scenery(terrain: number, i: number): THREE.Group {
       for (let k = 0; k < 4; k++) {
         const [x, z] = ring(k, 0.52);
         const s = 0.7 + jitter(i, k) * 0.6;
-        g.add(part(geo.ball, mat(palette.gold, { emissive: 0x7a5200, metal: true }), [0.08 * s, 0.13 * s, 0.08 * s], [x, 0.06, z], [jitter(i, k), 0, jitter(i, k + 3)]));
+        g.add(part(geo.ball, mat(k % 2 ? palette.ore : palette.rock), [0.08 * s, 0.11 * s, 0.08 * s], [x, 0.05, z], [jitter(i, k), 0, jitter(i, k + 3)]));
       }
       break;
     case Terrain.Crown: {
