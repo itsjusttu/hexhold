@@ -6,7 +6,7 @@ import { grid, type Grid } from "../../game/hex.ts";
 import { Building, buildings, playerColor, total, type Units } from "../../game/rules.ts";
 import type { Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
-import type { BoardView, PlanMark } from "../view.ts";
+import type { BoardView, Insets, PlanMark, Target } from "../view.ts";
 
 const terrainFill = ["#a4c86d", "#76a352", "#c2b46c", "#9b958c", "#e8c75a", "#cdb8ea"];
 const builtInLetters = ["", "♜", "F", "T", "B"];
@@ -33,6 +33,7 @@ export class FlatView implements BoardView {
   readonly kind = "2d";
   onPick: (tile: number) => void = () => {};
   onHover: (tile: number, x: number, y: number) => void = () => {};
+  onUnplan: (k: number) => void = () => {};
 
   private readonly host: HTMLElement;
   private readonly canvas = document.createElement("canvas");
@@ -48,14 +49,14 @@ export class FlatView implements BoardView {
   private oy = 0;
   private hovered = -1;
   private selected = -1;
-  private targets: number[] = [];
+  private targets: Target[] = [];
   private plan: PlanMark[] = [];
   private planPlayer = 1;
   private tokens = new Map<string, Token>(); // armies on the road, by "from-to"
   private floats: Float[] = [];
   private flashes: { x: number; y: number; r: number; alpha: number }[] = [];
   private tint = new Map<number, { owner: number; k: number }>();
-  private insets = { left: 0, right: 0 };
+  private insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
 
   constructor(host: HTMLElement) {
     this.host = host;
@@ -63,6 +64,7 @@ export class FlatView implements BoardView {
     host.appendChild(this.canvas);
     this.ctx = this.canvas.getContext("2d")!;
     this.canvas.addEventListener("pointermove", (e) => {
+      if (e.pointerType !== "mouse") return;
       const tile = this.hit(e.offsetX, e.offsetY);
       this.hovered = tile;
       this.onHover(tile, e.offsetX, e.offsetY);
@@ -206,16 +208,22 @@ export class FlatView implements BoardView {
     this.planPlayer = player;
   }
 
-  select(tile: number, targets: number[]): void {
+  select(tile: number, targets: Target[]): void {
     this.selected = tile;
     this.targets = targets;
   }
 
   setAutoRotate(): void {}
 
-  setInsets(left: number, right: number): void {
-    this.insets = { left, right };
+  setInsets(insets: Insets): void {
+    this.insets = { ...insets };
     this.fit();
+  }
+
+  anchor(): void {}
+
+  screenOf(i: number): [number, number] | null {
+    return this.board && this.g && i >= 0 && i < this.board.tiles.length ? this.center(i) : null;
   }
 
   focus(): void {}
@@ -263,9 +271,10 @@ export class FlatView implements BoardView {
     const across = Math.sqrt(3) * (2 * radius + 1);
     const tall = 1.5 * (2 * radius) + 2;
     const visible = Math.max(w * 0.4, w - this.insets.left - this.insets.right);
-    this.scale = Math.min(visible / (across + 1), h / (tall + 1));
+    const room = Math.max(h * 0.4, h - this.insets.top - this.insets.bottom);
+    this.scale = Math.min(visible / (across + 1), room / (tall + 1));
     this.ox = this.insets.left + visible / 2;
-    this.oy = h / 2;
+    this.oy = this.insets.top + room / 2;
   }
 
   // ---- drawing ----
@@ -328,12 +337,16 @@ export class FlatView implements BoardView {
     });
 
     for (const m of this.plan) this.drawPlan(m);
+    const glow = 0.7 + 0.3 * Math.sin(time * 3.2);
     for (const t of this.targets) {
-      const [x, y] = this.center(t);
-      this.hexPath(x, y, s * 0.8);
-      c.strokeStyle = "rgba(255,255,255,0.75)";
-      c.lineWidth = 2;
+      const [x, y] = this.center(t.tile);
+      this.hexPath(x, y, s * 0.82);
+      c.fillStyle = t.foe ? "rgba(255,70,50,0.22)" : "rgba(255,205,90,0.2)";
+      c.fill();
+      c.strokeStyle = t.foe ? `rgba(255,59,46,${glow})` : `rgba(255,194,58,${glow})`;
+      c.lineWidth = Math.max(3, s * 0.1);
       c.stroke();
+      if (t.text) this.glyph(x, y - s * 0.62, t.text, t.foe ? "#ffdcd5" : "#fff3d0", Math.max(11, s * 0.3), true);
     }
     if (this.selected >= 0) {
       const [x, y] = this.center(this.selected);

@@ -204,7 +204,7 @@ export function troops(units: Units, color: THREE.Color): THREE.Group {
     bands.set(key, geometry);
   }
   const mesh = new THREE.Mesh(geometry, bandMaterial);
-  mesh.scale.setScalar(1.25);
+  mesh.scale.setScalar(1.5);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   const g = new THREE.Group();

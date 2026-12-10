@@ -61,6 +61,7 @@ async function route(): Promise<void> {
   for (const a of nav.querySelectorAll<HTMLAnchorElement>("a[data-route]")) a.classList.toggle("on", a.dataset.route === name);
   const root = h("div.page");
   replace(main, root);
+  liftSplash(root);
   try {
     const cleanup = await routes[name](root, parts.slice(1));
     if (run === generation) leave = cleanup;
@@ -68,6 +69,20 @@ async function route(): Promise<void> {
   } catch (err) {
     replace(root, h("div.fatal", h("h2", "Something went wrong"), h("p", (err as Error).message), h("a.button", { href: "#/" }, "Back to the start")));
   }
+}
+
+// liftSplash fades the page's still picture out once the first screen has
+// something to show.
+function liftSplash(root: HTMLElement): void {
+  const splash = document.getElementById("splash");
+  if (!splash) return;
+  const lift = () => {
+    watch.disconnect();
+    splash.classList.add("gone");
+    setTimeout(() => splash.remove(), 500);
+  };
+  const watch = new MutationObserver(() => root.childElementCount > 0 && lift());
+  watch.observe(root, { childList: true });
 }
 
 onAccount(showWallet);

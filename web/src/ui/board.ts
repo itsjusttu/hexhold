@@ -2,11 +2,12 @@
 // otherwise, a hover card, and a switch between the two.
 
 import { grid } from "../game/hex.ts";
-import { buildings, playerColor, terrains, total, unitsText } from "../game/rules.ts";
+import { buildings, classes, playerColor, terrains, total } from "../game/rules.ts";
 import type { Board as BoardState } from "../game/world.ts";
 import { FlatView } from "../render/flat/view2d.ts";
 import { webglAvailable, type BoardView } from "../render/view.ts";
 import { dot, h, replace } from "./dom.ts";
+import { buildingIcon, icon, terrainIcons, unitIcons } from "./icons.ts";
 
 const preference = () => localStorage.getItem("hexhold:view");
 
@@ -25,7 +26,10 @@ export class BoardHost {
   private state?: BoardState;
   private names: (p: number) => string = (p) => `Player ${p}`;
   private pick: (tile: number) => void = () => {};
+  private unplan: (k: number) => void = () => {};
   private covers: HTMLElement[] = [];
+  private reserved = { top: 0, bottom: 0 };
+  private anchored = -1;
   private watcher = new ResizeObserver(() => this.measure());
   private follow = (e: Event) => {
     const kind = (e as CustomEvent<"3d" | "2d">).detail;
@@ -47,18 +51,29 @@ export class BoardHost {
     this.measure();
   }
 
+  // reserve keeps a fixed strip clear at the top or bottom, for a bar whose
+  // height changes as it is used: the map should not jump with it.
+  reserve(strip: { top?: number; bottom?: number }): void {
+    this.reserved = { top: strip.top ?? 0, bottom: strip.bottom ?? 0 };
+    this.measure();
+  }
+
+  // measure finds how far the covering panels reach in from each edge. A
+  // panel wider than most of the board is a top or bottom bar.
   private measure(): void {
     const box = this.el.getBoundingClientRect();
-    let left = 0;
-    let right = 0;
+    const insets = { left: 0, right: 0, ...this.reserved };
     for (const el of this.covers) {
       const r = el.getBoundingClientRect();
       const overlaps = r.width > 0 && r.top < box.bottom && r.bottom > box.top && r.left < box.right && r.right > box.left;
-      if (!overlaps || r.width > box.width * 0.6) continue;
-      if (r.left + r.width / 2 < box.left + box.width / 2) left = Math.max(left, r.right - box.left);
-      else right = Math.max(right, box.right - r.left);
+      if (!overlaps) continue;
+      if (r.width > box.width * 0.6) {
+        if (r.top + r.height / 2 < box.top + box.height / 2) insets.top = Math.max(insets.top, r.bottom - box.top);
+        else insets.bottom = Math.max(insets.bottom, box.bottom - r.top);
+      } else if (r.left + r.width / 2 < box.left + box.width / 2) insets.left = Math.max(insets.left, r.right - box.left);
+      else insets.right = Math.max(insets.right, box.right - r.left);
     }
-    this.view?.setInsets(left, right);
+    this.view?.setInsets(insets);
   }
 
   // create picks the 3D view unless WebGL is missing or the person chose flat.
@@ -79,6 +94,8 @@ export class BoardHost {
     }
     this.view.onHover = (tile, x, y) => this.hover(tile, x, y);
     this.view.onPick = (tile) => this.pick(tile);
+    this.view.onUnplan = (k) => this.unplan(k);
+    if (this.anchored >= 0) this.view.anchor(this.anchored);
     this.toggle.textContent = kind === "3d" ? "2D map" : "3D map";
     this.toggle.hidden = kind === "2d" && !webglAvailable();
     this.measure();
@@ -103,6 +120,22 @@ export class BoardHost {
     this.pick = cb;
   }
 
+  set onUnplan(cb: (k: number) => void) {
+    this.unplan = cb;
+  }
+
+  // anchor keeps hex i in view on a screen narrower than the map.
+  anchor(i: number): void {
+    this.anchored = i;
+    this.view.anchor(i);
+  }
+
+  // dock pins the hover card to the top left corner, below a top bar,
+  // instead of following the pointer.
+  dock(on: boolean): void {
+    this.el.classList.toggle("card-docked", on);
+  }
+
   setNames(names: (p: number) => string): void {
     this.names = names;
   }
@@ -110,6 +143,8 @@ export class BoardHost {
   show(board: BoardState): void {
     this.state = board;
     this.view.show(board);
+    // Until now the page shows a still picture; the live map fades in.
+    this.el.classList.add("ready");
   }
 
   // track keeps the hover card in step with a board the page is animating.
@@ -125,17 +160,33 @@ export class BoardHost {
     }
     const t = b.tiles[tile];
     const [q, r] = grid(b.radius).coord(tile);
+    const kind = buildings[t.building];
     replace(
       this.card,
-      h("div.hexcard-title", `Hex ${tile}`, h("span.muted", ` (${q}, ${r})`)),
-      h("div", h("b", terrains[t.terrain].name), h("span.muted", ` · ${terrains[t.terrain].note}`)),
+      h(
+        "div.hexcard-title",
+        icon(terrainIcons[t.terrain]),
+        h("b", terrains[t.terrain].name),
+        h("span.muted", ` hex ${tile} (${q}, ${r})`),
+      ),
+      h("div.muted", terrains[t.terrain].note),
       t.owner > 0 ? h("div", dot(playerColor(t.owner)), this.names(t.owner)) : h("div.muted", "Unclaimed"),
-      t.building > 0 && h("div", h("b", buildings[t.building]?.name ?? `Building ${t.building}`), h("span.muted", ` · ${buildings[t.building]?.note ?? ""}`)),
-      total(t.units) > 0 && h("div", t.owner === 0 ? "Guards: " : "Troops: ", unitsText(t.units)),
+      t.building > 0 && h("div", icon(buildingIcon(t.building)), h("b", kind?.name ?? `Building ${t.building}`), h("span.muted", ` ${kind?.note ?? ""}`)),
+      total(t.units) > 0 &&
+        h(
+          "div.hexcard-units",
+          h("span.muted", t.owner === 0 ? "Guards" : "Troops"),
+          ...classes.map((c, k) => (t.units[k] > 0 ? h("span.count", { title: c.name }, icon(unitIcons[k]), String(t.units[k])) : null)),
+        ),
     );
-    const w = this.el.clientWidth;
-    this.card.style.left = `${Math.min(x + 16, w - 250)}px`;
-    this.card.style.top = `${y + 16}px`;
+    if (!this.el.classList.contains("card-docked")) {
+      // Beside the pointer, on the side with more room, clear of the hex.
+      const w = this.el.clientWidth;
+      const cw = this.card.offsetWidth || 220;
+      const left = x > w / 2 ? x - cw - 48 : x + 48;
+      this.card.style.left = `${Math.max(8, Math.min(left, w - cw - 8))}px`;
+      this.card.style.top = `${Math.max(8, y - 40)}px`;
+    }
     this.card.classList.add("on");
   }
 

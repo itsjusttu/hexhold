@@ -1,11 +1,12 @@
 // The order editor: click your hex, then recruit, build or march. Orders are
 // only planned here; the chain checks every one when the turn resolves.
 
+import { forecast } from "../game/forecast.ts";
 import { grid } from "../game/hex.ts";
 import { cost, label, type Order } from "../game/orders.ts";
 import { basicArmy, Building, buildings, classes, maxOrders, recruits, Terrain, terrains, total, unitsText, unitTypes, type Units } from "../game/rules.ts";
 import type { Board } from "../game/world.ts";
-import type { PlanMark } from "../render/view.ts";
+import type { PlanMark, Target } from "../render/view.ts";
 import type { BoardHost } from "./board.ts";
 import { h, replace } from "./dom.ts";
 
@@ -26,6 +27,9 @@ export class OrderEditor {
 
   constructor(host: BoardHost) {
     this.host = host;
+    host.onUnplan = (k) => {
+      if (this.enabled) this.remove(k);
+    };
   }
 
   // reset starts a new turn's orders on a board.
@@ -62,6 +66,23 @@ export class OrderEditor {
     return grid(b.radius)
       .neighbors(i)
       .filter((n) => b.tiles[n].terrain !== Terrain.Mountain && !this.orders.some((o) => o.kind === "M" && o.tile === i && o.to === n));
+  }
+
+  // goals marks where the selected troops can go; a foe's hex shows the
+  // battle forecast for the troops chosen to march.
+  protected goals(i: number): Target[] {
+    const b = this.board!;
+    return this.targets(i).map((n) => {
+      const t = b.tiles[n];
+      const foe = t.owner !== this.player && (t.owner > 0 || total(t.units) > 0);
+      if (!foe) return { tile: n };
+      const f = forecast(b, this.player, n, this.march);
+      if (!f) return { tile: n, foe };
+      const pact = t.owner > 0 && this.breaks(t.owner) ? "⚠ " : "";
+      if (f.shielded) return { tile: n, foe, text: "shielded" };
+      const lost = Math.round(f.lost);
+      return { tile: n, foe, text: `${pact}${Math.round(f.win * 100)}%${lost ? ` · −${lost}` : ""}` };
+    });
   }
 
   pick(tile: number): void {
@@ -115,7 +136,7 @@ export class OrderEditor {
     if (!this.board) return;
     const view = this.host.view;
     view.setPlan(this.marks(), this.player);
-    view.select(this.selected, this.selected >= 0 ? this.targets(this.selected) : []);
+    view.select(this.selected, this.selected >= 0 ? this.goals(this.selected) : []);
     this.draw();
   }
 

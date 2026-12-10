@@ -617,7 +617,7 @@ body:not(.has-topbar) .toast {
 .bar {
   flex: 1;
   min-width: 0;
-  max-width: 860px;
+  max-width: 1040px;
   margin: 0 auto;
   display: flex;
   align-items: center;
@@ -1059,3 +1059,230 @@ body:not(.has-topbar) .toast {
     height: 58px;
   }
 }
+
+/* ---- stage b: map feedback ---- */
+
+.troop-label {
+  padding: 0 8px;
+  font: 800 13px/18px system-ui, sans-serif;
+}
+.plan-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px 2px 9px;
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  border-radius: 14px;
+  font: 800 13px/18px system-ui, sans-serif;
+  pointer-events: auto;
+  cursor: pointer;
+  user-select: none;
+}
+.plan-label .plan-x {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 14px;
+  line-height: 1;
+}
+.plan-label:hover .plan-x {
+  background: #b3261e;
+}
+.target-label {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(40, 28, 10, 0.88);
+  border: 2px solid #ffc23a;
+  color: #fff3d0;
+  font: 800 13px/18px system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.target-label.foe {
+  background: rgba(70, 12, 8, 0.9);
+  border-color: #ff3b2e;
+  color: #ffe3dc;
+}
+.target-label.foe::before {
+  content: "⚔ ";
+}
+
+.hexcard {
+  width: auto;
+  max-width: 230px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, var(--parch), var(--parch-2));
+  border: 2px solid var(--brass-lo);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  color: var(--ink-2);
+  font: 13px/1.35 system-ui, sans-serif;
+}
+.hexcard .muted {
+  color: #6b5537;
+}
+.hexcard .icon {
+  width: 18px;
+  height: 18px;
+  vertical-align: -4px;
+  margin-right: 3px;
+  color: #6f4813;
+}
+.hexcard-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 2px;
+}
+.hexcard-units {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hexcard-units .count {
+  font-weight: 800;
+}
+.card-docked .hexcard {
+  left: var(--hud-pad, 12px) !important;
+  top: 74px !important;
+}
+
+.bar-group.split {
+  align-items: center;
+  gap: 6px;
+}
+.splitter {
+  display: inline-flex;
+  align-items: center;
+  height: 52px;
+  border-radius: 14px;
+  background: rgba(243, 230, 200, 0.1);
+  border: 1px solid rgba(216, 162, 74, 0.45);
+}
+.split-n {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 2px;
+  color: var(--parch);
+  font: 800 17px system-ui, sans-serif;
+}
+.split-n .icon {
+  width: 28px;
+  height: 28px;
+  color: var(--brass-hi);
+}
+.split-n small {
+  font-size: 12px;
+  color: var(--parch-2);
+  opacity: 0.8;
+}
+.step {
+  width: 34px;
+  height: 50px;
+  border: 0;
+  background: none;
+  color: var(--brass-hi);
+  font: 800 22px system-ui, sans-serif;
+  cursor: pointer;
+}
+.step:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.step.half {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  border: 2px solid var(--brass-lo);
+  background: rgba(243, 230, 200, 0.12);
+  font-size: 15px;
+}
+
+@media (max-width: 520px) {
+  .bar {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .bar-group.split {
+    border: 0;
+    gap: 4px;
+  }
+  .bar-info {
+    display: none;
+  }
+  .bar-tools {
+    order: 2;
+  }
+  .bar-group.split {
+    order: 3;
+    flex-basis: 100%;
+    padding-right: 0;
+  }
+  .splitter {
+    height: 44px;
+  }
+  .step {
+    width: 24px;
+    height: 42px;
+    font-size: 19px;
+  }
+  .split-n {
+    font-size: 15px;
+  }
+  .split-n .icon {
+    width: 22px;
+    height: 22px;
+  }
+  .split-n small {
+    display: none;
+  }
+  .step.half {
+    width: 40px;
+    height: 40px;
+  }
+  .card-docked .hexcard {
+    display: none;
+  }
+  .plan-label {
+    font-size: 12px;
+  }
+}
+
+/* ---- a still picture until the live map is ready ---- */
+
+.screen.title,
+.screen.game {
+  background: #13202a url(/poster.jpg) center / cover;
+}
+.screen.game:not(:has(.board.ready))::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 12, 6, 0.55);
+  backdrop-filter: blur(6px);
+  z-index: 1;
+}
+.screen .board > canvas,
+.screen .board > .board-labels {
+  transition: opacity 0.7s;
+}
+.screen .board:not(.ready) > canvas,
+.screen .board:not(.ready) > .board-labels {
+  opacity: 0;
+}
+.title .board-labels {
+  display: none;
+}
+.screen .board:not(.ready) {
+  background: transparent;
+}
+.screen.game:not(:has(.board.ready)) .hud-bottom {
+  visibility: hidden;
+}
+.chip-stat:empty{display:none}
+.board-labels{z-index:1}
+.hexcard{z-index:3}

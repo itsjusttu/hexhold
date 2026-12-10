@@ -8,8 +8,9 @@ import { arena, type ArenaTurn } from "../chain/realms.ts";
 import { call, hasWallet, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
 import { chosenFaction, emblem, seating } from "../game/factions.ts";
+import { grid } from "../game/hex.ts";
 import { format, joinMoves, parse, splitMoves } from "../game/orders.ts";
-import { setSeatColors } from "../game/rules.ts";
+import { Building, setSeatColors } from "../game/rules.ts";
 import { decodeHex, type Board } from "../game/world.ts";
 import { CommandBar } from "../ui/bar.ts";
 import { BoardHost } from "../ui/board.ts";
@@ -102,6 +103,9 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     h("div.hud-bottom", bar.el, endButton),
   );
   replace(root, stage);
+  host.dock(true);
+  host.cover(top);
+  host.reserve({ bottom: matchMedia("(max-width: 520px)").matches ? 150 : 104 });
 
   function url(): string {
     return moves.length ? `#/arena/${seed}/${joinMoves(moves)}` : `#/arena/${seed}`;
@@ -193,7 +197,9 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     setBusy(true, "Reading the battle from the chain…");
     try {
       const next = await arena.simulate(seed, joinMoves(moves));
-      host.show(decodeHex(next.after));
+      const first = decodeHex(next.after);
+      host.anchor(first.tiles.findIndex((t) => t.owner === you && t.building === Building.Keep));
+      host.show(first);
       settle(next);
       if (next.before && moves.length) {
         replace(lastTurn, h("button.chip", { onclick: () => void watchLast(next) }, `▶ Watch turn ${moves.length}`));
@@ -312,6 +318,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   window.addEventListener("keydown", keys);
 
   bar.onChange = () => renderStats();
+  if (import.meta.env.DEV) Object.assign(window, { hexhold: { host, bar, board: () => board, grid } });
 
   await load();
 

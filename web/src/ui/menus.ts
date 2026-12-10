@@ -64,9 +64,9 @@ export function openHowTo(): void {
       step(
         h("span.pics.triangle", ...unitIcons.map((n, k) => icon(n, classes[k].name))),
         "March and fight",
-        "Tap your troops, then a glowing hex. Spearmen beat riders, riders beat archers, archers beat spearmen. Hills and forests help defenders.",
+        "Tap your troops, then a gold hex to move or a red one to attack: it shows your chance to win and the troops you would lose. − and + split a stack. Spearmen beat riders, riders beat archers, archers beat spearmen; hills and forests help defenders.",
       ),
-      step(h("span.pics", icon("endturn")), "End the turn", "Everyone moves at the same time. After 12 turns, the highest score wins."),
+      step(h("span.pics", icon("endturn")), "End the turn", "Everyone moves at the same time. Tap an order's label on the map to cancel it. After 12 turns, the highest score wins. Drag to move the map, pinch or scroll to zoom."),
     ),
     h("p.howto-chain", icon("chain"), h("span", "Every turn is resolved by the Hexhold engine on Gno.land, and every battle can be replayed and checked from the chain.")),
   );

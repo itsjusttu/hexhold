@@ -44,6 +44,43 @@ export class CommandBar extends OrderEditor {
     return this.orders.reduce((n, o) => n + (o.kind === "R" && o.tile === tile && o.cls === cls ? o.count : 0), 0);
   }
 
+  // split chooses how many of each class march: all by default, fewer to
+  // leave some behind or send them elsewhere.
+  private split(here: [number, number, number]): HTMLElement {
+    const set = (k: number, v: number) => {
+      this.march[k] = Math.max(0, Math.min(here[k], v));
+      sfx("tap");
+      this.render();
+    };
+    const all = here.every((n, k) => this.march[k] === n);
+    return h(
+      "div.bar-group.split",
+      { title: "Who marches: tap a gold hex to send them, a red one to attack" },
+      ...classes.map((c, k) =>
+        here[k] > 0
+          ? h(
+              "span.splitter",
+              h("button.step", { onclick: () => set(k, this.march[k] - 1), disabled: this.march[k] <= 0, "aria-label": `Fewer ${c.name.toLowerCase()}` }, "−"),
+              h("span.split-n", { title: `${this.march[k]} of ${here[k]} ${c.name.toLowerCase()} march` }, icon(unitIcons[k]), h("b", String(this.march[k])), h("small", `/${here[k]}`)),
+              h("button.step", { onclick: () => set(k, this.march[k] + 1), disabled: this.march[k] >= here[k], "aria-label": `More ${c.name.toLowerCase()}` }, "+"),
+            )
+          : null,
+      ),
+      h(
+        "button.step.half",
+        {
+          title: all ? "Send half" : "Send all",
+          onclick: () => {
+            here.forEach((n, k) => (this.march[k] = all ? Math.ceil(n / 2) : n));
+            sfx("tap");
+            this.render();
+          },
+        },
+        all ? "½" : "All",
+      ),
+    );
+  }
+
   private price = (gold: number, can: boolean) => h("span.price", { class: can ? undefined : "short" }, icon("gold"), String(gold));
 
   protected override draw(): void {
@@ -66,7 +103,6 @@ export class CommandBar extends OrderEditor {
       "div.bar-info",
       icon(terrainIcons[t.terrain], `${terrains[t.terrain].name}: ${terrains[t.terrain].note}`),
       t.building ? icon(buildingIcon(t.building), `${buildings[t.building]?.name}: ${buildings[t.building]?.note}`) : null,
-      ...classes.map((c, k) => (here[k] > 0 ? h("span.count", { title: `${here[k]} ${c.name.toLowerCase()}` }, icon(unitIcons[k]), String(here[k])) : null)),
     );
 
     const groups: HTMLElement[] = [];
@@ -109,7 +145,7 @@ export class CommandBar extends OrderEditor {
         ),
       );
     }
-    if (total(here) > 0) groups.push(h("div.bar-hint.small", icon("endturn"), h("span", `Tap a glowing hex to march ${total(here)}`)));
+    if (total(here) > 0) groups.push(this.split(here));
 
     replace(this.el, info, ...groups, tools);
   }
