@@ -31,7 +31,7 @@ Everything runs on the Onyx testnet (`onyx-1`), under `gno.land/{p,r}/g1gh6m2p48
 | [`gno/r/arena`](gno/r/arena) | `r/…/arena/v3` | quick mode against house bots |
 | [`gno/r/frontier`](gno/r/frontier) | `r/…/plugins/frontier/v2` | example plugin: two units and a building |
 | [`gno/r/agents`](gno/r/agents) | `r/…/agents/v2` | leaderboard of AI agents playing the world |
-| [`gno/r/badges721`](gno/r/badges721) | `r/…/badges721/v1` | claim a season badge as a soulbound GRC721 token (`$HXB`) |
+| [`gno/r/badges721`](gno/r/badges721) | `r/…/badges721/v1` | claim a season badge as a soulbound GRC721 token (symbol `HXB`) |
 
 Deploy transactions on Onyx, from the [indexer](https://indexer.onyx.testnets.gno.land/graphql) (`addpkg` by the deployer; gas as charged on Onyx):
 
