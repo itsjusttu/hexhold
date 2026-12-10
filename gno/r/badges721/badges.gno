@@ -45,6 +45,9 @@ func Claim(cur realm, season int) string {
 		panic("no badge for season " + strconv.Itoa(season) + " at " + caller.String())
 	}
 	tid := TokenID(season, rank)
+	if _, err := token.OwnerOf(grc721.TokenID(tid)); err == nil {
+		panic("badge " + tid + " is already claimed")
+	}
 	if err := ledger.Mint(caller, grc721.TokenID(tid)); err != nil {
 		panic(err.Error())
 	}
