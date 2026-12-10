@@ -15,7 +15,8 @@ export const ground = {
   cliff: 0x77716a,
 };
 
-const baseHeight = [0.12, 0.16, 0.36, 0.3, 0.14, 0.26];
+// Heights by terrain: kept close, so the land reads as one rolling surface.
+const baseHeight = [0.12, 0.13, 0.2, 0.22, 0.12, 0.16];
 
 // jitter is a fixed pseudo-random number in [0, 1) for hex i and salt k.
 export function jitter(i: number, k: number): number {
@@ -26,7 +27,7 @@ export function jitter(i: number, k: number): number {
 // tileHeight is the height of a hex's top: its terrain's, give or take a
 // little, so the land does not look machined.
 export function tileHeight(terrain: number, i: number): number {
-  return (baseHeight[terrain] ?? 0.12) + (jitter(i, 31) - 0.5) * 0.06;
+  return (baseHeight[terrain] ?? 0.12) + (jitter(i, 31) - 0.5) * 0.03;
 }
 
 // Shared noise for the ground shaders: value noise and a few octaves of it.
@@ -54,16 +55,25 @@ function worldVarying(shader: THREE.WebGLProgramParametersWithUniforms, extra = 
     );
 }
 
-// capMaterial paints hex tops: patches of lighter and drier grass, darker
-// moss in the forest, lichen and snow on rock, gravel by the gold seams.
-// Each instance carries its terrain in the attribute aKind.
-export function capMaterial(): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ flatShading: false, roughness: 0.95 });
+// groundMaterial paints the land: patches of lighter and drier grass,
+// darker moss, bare earth, lichen and snow on rock, gravel by the gold seams,
+// paving on the crown hill. Each vertex carries how much of each ground it
+// is (aGround: grass, earth, rock; aGround2: gravel, paving), so neighbouring
+// hexes blend into each other.
+export function groundMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
   m.onBeforeCompile = (shader) => {
-    worldVarying(shader, "attribute float aKind;\nvarying float vKind;");
-    shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvKind = aKind;");
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nattribute vec3 aGround;\nattribute vec2 aGround2;\nvarying vec3 vWorld;\nvarying vec3 vGround;\nvarying vec2 vGround2;",
+      )
+      .replace(
+        "#include <project_vertex>",
+        "#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGround = aGround;\nvGround2 = aGround2;",
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vWorld;\nvarying float vKind;\n${noise}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vWorld;\nvarying vec3 vGround;\nvarying vec2 vGround2;\n${noise}`)
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
@@ -72,35 +82,179 @@ export function capMaterial(): THREE.MeshStandardMaterial {
         float mid = fbm(p * 3.1 + 7.0);
         float fine = vnoise(p * 18.0);
         float speck = vnoise(p * 46.0);
-        vec3 c = diffuseColor.rgb * (0.76 + 0.42 * broad + 0.12 * (fine - 0.5) + 0.12 * (speck - 0.5));
-        int kind = int(vKind + 0.5);
-        if (kind == 0 || kind == 1) {
-          // dry, sunlit grass in patches; darker clover in the hollows
-          c = mix(c, c * vec3(1.22, 1.14, 0.74), smoothstep(0.5, 0.72, mid));
-          c = mix(c, c * vec3(0.72, 0.86, 0.72), smoothstep(0.55, 0.78, 1.0 - mid) * 0.7);
-          // worn earth where the grass is thin
-          c = mix(c, vec3(0.45, 0.37, 0.26), smoothstep(0.74, 0.86, fbm(p * 5.3 + 3.0)) * 0.55);
-        } else if (kind == 2) {
-          // upland: bare earth showing through
-          c = mix(c, vec3(0.42, 0.34, 0.24), smoothstep(0.58, 0.78, mid) * 0.7);
-        } else if (kind == 3) {
-          // rock: lichen and lying snow
-          c = mix(c, c * vec3(0.9, 1.05, 0.85), smoothstep(0.5, 0.7, mid) * 0.5);
-          c = mix(c, vec3(0.93, 0.95, 0.97), smoothstep(0.62, 0.7, broad * 0.6 + mid * 0.5));
-        } else if (kind == 4) {
-          // gravel and ochre spoil around the seam
-          c = mix(c, vec3(0.62, 0.48, 0.25), smoothstep(0.55, 0.75, mid) * 0.6);
-          c *= 0.92 + 0.16 * step(0.82, fine);
-        } else {
-          // worn paving: a faint grid of joints
-          vec2 q = fract(p * 3.0);
-          float joint = smoothstep(0.0, 0.06, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y)));
-          c *= 0.86 + 0.14 * joint;
-        }
-        diffuseColor.rgb = c;`,
+        vec3 c = diffuseColor.rgb * (0.78 + 0.38 * broad + 0.12 * (fine - 0.5) + 0.12 * (speck - 0.5));
+        // grass: dry sunlit patches, darker hollows, worn earth
+        vec3 g = mix(c, c * vec3(1.2, 1.13, 0.76), smoothstep(0.5, 0.72, mid));
+        g = mix(g, g * vec3(0.74, 0.87, 0.74), smoothstep(0.55, 0.78, 1.0 - mid) * 0.7);
+        g = mix(g, vec3(0.43, 0.36, 0.26), smoothstep(0.74, 0.86, fbm(p * 5.3 + 3.0)) * 0.5);
+        // upland: bare earth through thin grass
+        vec3 e = mix(c, vec3(0.42, 0.34, 0.24), smoothstep(0.58, 0.78, mid) * 0.7);
+        // rock: lichen and lying snow
+        vec3 r = mix(c, c * vec3(0.9, 1.05, 0.85), smoothstep(0.5, 0.7, mid) * 0.5);
+        r = mix(r, vec3(0.93, 0.95, 0.97), smoothstep(0.62, 0.7, broad * 0.6 + mid * 0.5));
+        // gravel and ochre spoil
+        vec3 v = mix(c, vec3(0.6, 0.5, 0.32), smoothstep(0.55, 0.75, mid) * 0.5) * (0.92 + 0.16 * step(0.82, fine));
+        // worn paving
+        vec2 q = fract(p * 3.0);
+        vec3 w = c * (0.86 + 0.14 * smoothstep(0.0, 0.06, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y))));
+        float sum = max(1e-3, vGround.x + vGround.y + vGround.z + vGround2.x + vGround2.y);
+        diffuseColor.rgb = (g * vGround.x + e * vGround.y + r * vGround.z + v * vGround2.x + w * vGround2.y) / sum;`,
       );
   };
   return m;
+}
+
+// Which ground each terrain is: grass, earth, rock, gravel, paving.
+const groundOf: Record<number, [number, number, number, number, number]> = {
+  [Terrain.Plain]: [1, 0, 0, 0, 0],
+  [Terrain.Forest]: [1, 0, 0, 0, 0],
+  [Terrain.Hill]: [0.3, 0.7, 0, 0, 0],
+  [Terrain.Mountain]: [0, 0.2, 0.8, 0, 0],
+  [Terrain.Gold]: [0.2, 0.2, 0, 0.6, 0],
+  [Terrain.Crown]: [0, 0, 0, 0, 1],
+};
+
+// Land is the ground of the whole island as one surface. Each hex has a flat
+// middle at its own height and colour (a plateau of radius plateau) and
+// slopes out to its six corners, which take the average of the hexes that
+// meet there: no gaps, no steps, and the colours run into each other.
+export class Land {
+  readonly mesh: THREE.Mesh;
+  readonly grid: THREE.LineSegments;
+  // corners[i][k] is the height of corner k of hex i.
+  readonly corners: number[][] = [];
+  private readonly base: THREE.Color[] = [];
+  private readonly colors: THREE.BufferAttribute;
+
+  static readonly plateau = 0.55;
+  static readonly perHex = 13; // vertices: middle, inner ring, corners
+  static readonly trianglesPerHex = 18;
+
+  constructor(tiles: { terrain: number }[], position: (i: number) => [number, number], tops: number[]) {
+    const n = tiles.length;
+    const at = position;
+    // across[i][e] is the hex across edge e of hex i, or -1 for the sea.
+    // Edge e runs from corner e to corner e + 1; corner k points at angle k*60
+    // degrees from +z, as on a three.js six-sided cylinder.
+    const byPlace = new Map<string, number>();
+    for (let i = 0; i < n; i++) {
+      const [x, z] = at(i);
+      byPlace.set(`${Math.round(x * 100)},${Math.round(z * 100)}`, i);
+    }
+    const across = (i: number, e: number): number => {
+      const a = ((e + 0.5) * Math.PI) / 3;
+      const [x, z] = at(i);
+      const key = `${Math.round((x + Math.sin(a) * Math.sqrt(3)) * 100)},${Math.round((z + Math.cos(a) * Math.sqrt(3)) * 100)}`;
+      return byPlace.get(key) ?? -1;
+    };
+    const color = (i: number) => new THREE.Color(ground.top[tiles[i].terrain] ?? ground.top[0]);
+    for (let i = 0; i < n; i++) this.base.push(color(i));
+
+    const positions = new Float32Array(n * Land.perHex * 3);
+    const colors = new Float32Array(n * Land.perHex * 3);
+    const g1 = new Float32Array(n * Land.perHex * 3);
+    const g2 = new Float32Array(n * Land.perHex * 2);
+    const index: number[] = [];
+    const lines: number[] = [];
+    const put = (v: number, x: number, y: number, z: number, c: THREE.Color, w: number[]) => {
+      positions.set([x, y, z], v * 3);
+      colors.set([c.r, c.g, c.b], v * 3);
+      g1.set([w[0], w[1], w[2]], v * 3);
+      g2.set([w[3], w[4]], v * 2);
+    };
+    for (let i = 0; i < n; i++) {
+      const [x, z] = at(i);
+      const top = tops[i];
+      const own = groundOf[tiles[i].terrain] ?? groundOf[0];
+      const v0 = i * Land.perHex;
+      put(v0, x, top, z, this.base[i], own);
+      const heights: number[] = [];
+      for (let k = 0; k < 6; k++) {
+        const sx = Math.sin((k * Math.PI) / 3);
+        const sz = Math.cos((k * Math.PI) / 3);
+        put(v0 + 1 + k, x + sx * Land.plateau, top, z + sz * Land.plateau, this.base[i], own);
+        // the hexes that meet at corner k: this one and those across edges k-1 and k
+        const meet = [i, across(i, (k + 5) % 6), across(i, k)].filter((j) => j >= 0);
+        const h = meet.reduce((s, j) => s + tops[j], 0) / meet.length;
+        const c = new THREE.Color(0, 0, 0);
+        const w = [0, 0, 0, 0, 0];
+        for (const j of meet) {
+          c.add(this.base[j]);
+          (groundOf[tiles[j].terrain] ?? groundOf[0]).forEach((x, q) => (w[q] += x / meet.length));
+        }
+        c.multiplyScalar(1 / meet.length);
+        put(v0 + 7 + k, x + sx, h, z + sz, c, w);
+        heights.push(h);
+      }
+      this.corners.push(heights);
+      for (let k = 0; k < 6; k++) {
+        const k1 = (k + 1) % 6;
+        // wound counter-clockwise seen from above, so the faces look up
+        index.push(v0, v0 + 1 + k, v0 + 1 + k1);
+        index.push(v0 + 1 + k, v0 + 7 + k, v0 + 7 + k1);
+        index.push(v0 + 1 + k, v0 + 7 + k1, v0 + 1 + k1);
+        // the faint grid: each shared edge once, and every coast edge
+        const other = across(i, k);
+        if (other < 0 || other > i) {
+          const sx0 = Math.sin((k * Math.PI) / 3), sz0 = Math.cos((k * Math.PI) / 3);
+          const sx1 = Math.sin((k1 * Math.PI) / 3), sz1 = Math.cos((k1 * Math.PI) / 3);
+          lines.push(x + sx0, heights[k] + 0.006, z + sz0, x + sx1, heights[k1] + 0.006, z + sz1);
+        }
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    this.colors = new THREE.BufferAttribute(colors, 3);
+    geo.setAttribute("color", this.colors);
+    geo.setAttribute("aGround", new THREE.BufferAttribute(g1, 3));
+    geo.setAttribute("aGround2", new THREE.BufferAttribute(g2, 2));
+    geo.setIndex(index);
+    geo.computeVertexNormals();
+    this.mesh = new THREE.Mesh(geo, groundMaterial());
+    this.mesh.receiveShadow = true;
+
+    const lineGeo = new THREE.BufferGeometry();
+    lineGeo.setAttribute("position", new THREE.Float32BufferAttribute(lines, 3));
+    this.grid = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0x1d160e, transparent: true, opacity: 0.09, depthWrite: false }));
+  }
+
+  // hexOf is the hex a triangle of the land mesh belongs to.
+  hexOf(face: number): number {
+    return Math.floor(face / Land.trianglesPerHex);
+  }
+
+  // heightAt is the height of the land at a fraction f (0 middle, 1 edge) of
+  // the way from the middle of hex i towards its corner k.
+  heightAt(i: number, k: number, f: number, top: number): number {
+    if (f <= Land.plateau) return top;
+    const corner = this.corners[i][((k % 6) + 6) % 6];
+    return top + (corner - top) * ((f - Land.plateau) / (1 - Land.plateau));
+  }
+
+  // lowest is the lowest point of hex i's top.
+  lowest(i: number, top: number): number {
+    return Math.min(top, ...this.corners[i]);
+  }
+
+  // highest is the highest point of hex i's top.
+  highest(i: number, top: number): number {
+    return Math.max(top, ...this.corners[i]);
+  }
+
+  // flash washes the middle of hex i towards a colour, by k (0 to 1).
+  flash(i: number, color: THREE.Color | null, k: number): void {
+    const c = this.base[i].clone();
+    if (color && k > 0) c.lerp(color, k * 0.55);
+    for (let v = 0; v < 7; v++) c.toArray(this.colors.array as Float32Array, (i * Land.perHex + v) * 3);
+    this.colors.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.grid.geometry.dispose();
+    (this.grid.material as THREE.Material).dispose();
+  }
 }
 
 // sideMaterial gives the hex columns layered rock: earth inland, grey cliffs
@@ -279,13 +433,18 @@ function tilePieces(terrain: number, i: number, top: number): Piece[] {
 
 // scenery bakes the static scenery of every hex into one mesh with its
 // colours in the vertices.
-export function scenery(tiles: { terrain: number }[], position: (i: number) => [number, number], tops: number[]): THREE.Mesh {
+export function scenery(tiles: { terrain: number }[], position: (i: number) => [number, number], tops: number[], land: Land): THREE.Mesh {
   const parts: THREE.BufferGeometry[] = [];
   const at = new THREE.Matrix4();
+  const local = new THREE.Vector3();
   tiles.forEach((t, i) => {
     const [x, z] = position(i);
-    at.makeTranslation(x, 0, z);
     for (const p of tilePieces(t.terrain, i, tops[i])) {
+      // a piece out on the slope sits as high as the land there
+      local.setFromMatrixPosition(p.matrix);
+      const f = Math.hypot(local.x, local.z);
+      const k = Math.round(Math.atan2(local.x, local.z) / (Math.PI / 3));
+      at.makeTranslation(x, land.heightAt(i, k, f, tops[i]) - tops[i], z);
       const src = p.geo.index ? p.geo.toNonIndexed() : p.geo.clone();
       const g = new THREE.BufferGeometry();
       g.setAttribute("position", src.attributes.position.clone());

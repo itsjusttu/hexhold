@@ -1062,10 +1062,6 @@ body:not(.has-topbar) .toast {
 
 /* ---- stage b: map feedback ---- */
 
-.troop-label {
-  padding: 0 8px;
-  font: 800 13px/18px system-ui, sans-serif;
-}
 .plan-label {
   display: inline-flex;
   align-items: center;
@@ -1749,10 +1745,10 @@ body:not(.has-topbar) .toast {
   padding-right: 72px;
 }
 .troop-label.small {
-  padding: 0 5px;
-  border-width: 1px;
-  font: 700 10px/13px system-ui, sans-serif;
-  opacity: 0.72;
+  padding: 0 4px;
+  border-left-width: 2px;
+  font: 600 10px/12px system-ui, sans-serif;
+  opacity: 0.6;
 }
 
 /* ---- stage d: season world ---- */
