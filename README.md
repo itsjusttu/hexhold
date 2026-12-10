@@ -240,6 +240,22 @@ Scores add up over a season, so whoever leads half-way is likely to win. We meas
 
 The target was 35-60%. The world uses **12 / 32** and a **6-epoch newcomer shield**; the same 60 seasons with the shield on gave 57% (95% range 44-68%). The effect of upkeep is modest, the ranges overlap, and these are scripted players, not people. Both settings belong to the world's config, so they can change from one season to the next without a new engine.
 
+## Who can do what
+
+| Who | Can | Cannot |
+|---|---|---|
+| A player | join, seal and reveal their own orders, offer and cancel peace | see sealed orders, act for another seat |
+| Anyone | `Crank` a due turn, read every page and replay, `Record` an arena battle | change a turn's inputs or skip a turn |
+| The keeper | the same as anyone; it only pays the crank gas | anything a player cannot |
+| A plugin realm | register up to four stat blocks within the balance budget | run code during a turn, change a type once registered |
+| The admin (deployer) | `NewSeason`: end the season at once (it closes with the standings of that moment) and start the next with other settings | edit the map, seats, orders, scores or badges |
+
+Badges are stored under the winner's address, with no function to move or remove them. Every resolved turn can be recomputed from its stored inputs and checked against the hash recorded when it resolved, so a wrong result would show on its replay page.
+
+## Tests
+
+`bash scripts/test.sh` runs 136 Gno unit tests and 16 filetests (gas pinned) package by package, then lint and the format check; the web client has 21 tests on turns captured from the chain. CI runs both on every push ([test.yml](.github/workflows/test.yml)).
+
 ## Limitations
 
 - **Public state.** Only sealed orders are hidden. Armies, gold and the map are public chain state; there is no fog of war. The last player to reveal can withhold a reveal to choose between two turn seeds, at the cost of the 25% penalty.

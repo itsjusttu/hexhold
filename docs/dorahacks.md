@@ -2,7 +2,7 @@
 
 **A free-to-play territory war on one shared hex map, running entirely on Gno.land.**
 
-Live: https://hexhold-sigma.vercel.app · Code: https://github.com/itsjusttu/hexhold · Realms on Onyx: `gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/`
+Live: https://hexhold-sigma.vercel.app · Code: https://github.com/itsjusttu/hexhold · Demo video: VIDEO_LINK · Realms on Onyx: `gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/`
 
 ## What it is
 
@@ -42,7 +42,11 @@ Every rule runs on chain. A deterministic engine, written in Gno, resolves each 
 | `r/…/plugins/frontier/v2` | example plugin |
 | `r/…/agents/v2` | agent leaderboard |
 
-Everything is tested with `gno test`, including filetests that pin the gas of the heaviest operations. Measured over a whole season: a turn's crank uses 120M to 330M gas (0.12 to 0.33 GNOT), about 28 GNOT a day for the keeper; a player's `Play` uses about 13M gas and stores about 100 bytes, because sealed orders are kept as text, not as an object per turn.
+136 Gno unit tests and 16 filetests (which pin the gas of the heaviest operations) run in CI, with 21 web tests on turns captured from the chain. Measured over a whole season: a turn's crank uses 120M to 330M gas (0.12 to 0.33 GNOT), about 30 GNOT a day for the keeper; a player's `Play` uses about 13M gas and stores about 100 bytes, because sealed orders are kept as text, not as an object per turn.
+
+## Trust
+
+The admin's only power is `NewSeason` (end a season and start the next). It cannot edit the map, orders, scores or badges. Plugins are stat blocks, never code. Every turn can be recomputed and checked by anyone.
 
 ## Honest limits
 
