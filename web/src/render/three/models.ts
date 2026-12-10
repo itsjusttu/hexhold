@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Building, playerColor as seatColor, Terrain, type Units } from "../../game/rules.ts";
+import { Building, playerColor as seatColor, seatHue, Terrain, type Units } from "../../game/rules.ts";
 
 export const palette = {
   top: [0x9cc463, 0x6d9c48, 0xb9ad62, 0x9b958c, 0xe6c24f, 0xc9b3e8], // by terrain
@@ -28,7 +28,7 @@ export function playerColor(p: number): THREE.Color {
   if (p === 0) return new THREE.Color(palette.neutral);
   const css = seatColor(p);
   if (!css.startsWith("hsl")) return new THREE.Color(css);
-  return new THREE.Color().setHSL(((p * 137 + 83) % 360) / 360, 0.68, 0.5, THREE.SRGBColorSpace);
+  return new THREE.Color().setHSL(seatHue(p) / 360, 0.68, 0.5, THREE.SRGBColorSpace);
 }
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();

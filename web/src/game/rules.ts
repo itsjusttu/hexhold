@@ -87,7 +87,22 @@ export const total = (u: Units): number => u[0] + u[1] + u[2];
 // playerHue matches PlayerColor in gno/p/view: hsl((p*137+83) % 360, 65%, 48%).
 export const playerHue = (p: number): number => (p * 137 + 83) % 360;
 export const playerColor = (p: number): string =>
-  p === 0 ? "hsl(30, 8%, 52%)" : (colorOverride[p] ?? `hsl(${playerHue(p)}, 65%, 48%)`);
+  p === 0 ? "hsl(30, 8%, 52%)" : (colorOverride[p] ?? `hsl(${seatHue(p)}, 65%, 48%)`);
+
+// On the shared map the person's own seat gets a blue that no other seat
+// comes near: the other hues are squeezed into the rest of the wheel.
+const myHue = 212;
+let mySeat = 0;
+export function setMySeat(p: number): boolean {
+  const changed = p !== mySeat;
+  mySeat = p;
+  return changed;
+}
+export const seatHue = (p: number): number => {
+  if (!mySeat) return playerHue(p);
+  if (p === mySeat) return myHue;
+  return (playerHue(p) * (290 / 360) + myHue + 35) % 360;
+};
 
 // A quick battle paints its seats in the factions' colours; setSeatColors(null)
 // goes back to the colours gnoweb uses.

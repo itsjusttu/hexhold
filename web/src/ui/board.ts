@@ -30,6 +30,7 @@ export class BoardHost {
   private covers: HTMLElement[] = [];
   private reserved = { top: 0, bottom: 0 };
   private anchored = -1;
+  private homeTile = -1;
   private watcher = new ResizeObserver(() => this.measure());
   private follow = (e: Event) => {
     const kind = (e as CustomEvent<"3d" | "2d">).detail;
@@ -96,6 +97,7 @@ export class BoardHost {
     this.view.onPick = (tile) => this.pick(tile);
     this.view.onUnplan = (k) => this.unplan(k);
     if (this.anchored >= 0) this.view.anchor(this.anchored);
+    if (this.homeTile >= 0) this.view.markHome(this.homeTile);
     this.toggle.textContent = kind === "3d" ? "2D map" : "3D map";
     this.toggle.hidden = kind === "2d" && !webglAvailable();
     this.measure();
@@ -122,6 +124,12 @@ export class BoardHost {
 
   set onUnplan(cb: (k: number) => void) {
     this.unplan = cb;
+  }
+
+  // home marks the person's keep on this view and on any it switches to.
+  home(i: number): void {
+    this.homeTile = i;
+    this.view.markHome(i);
   }
 
   // anchor keeps hex i in view on a screen narrower than the map.

@@ -1977,3 +1977,43 @@ body:not(.has-topbar) .toast {
   width: 16px;
   height: 16px;
 }
+/* The person's keep on the shared map. */
+.home-label {
+  padding: 3px 10px 4px;
+  border-radius: 6px 6px 6px 6px;
+  background: linear-gradient(#3f86ff, #1f5fd6);
+  border: 2px solid #fff4c2;
+  color: #fff;
+  font: 900 13px system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  animation: home-bob 1.8s ease-in-out infinite;
+}
+.home-label::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  margin-left: -6px;
+  border: 6px solid transparent;
+  border-top-color: #fff4c2;
+  border-bottom: 0;
+}
+@keyframes home-bob {
+  50% {
+    translate: 0 -4px;
+  }
+}
+.board-labels .troop-label.small {
+  transition: opacity 0.25s;
+}
+.board-labels.quiet .troop-label.small:not(.show) {
+  opacity: 0;
+}
+@media (max-width: 520px) {
+  .world .wallet-chip.connected,
+  .world .hud-stats .chip-stat:nth-child(n + 4) {
+    display: none;
+  }
+}

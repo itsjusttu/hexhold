@@ -49,6 +49,11 @@ export interface BoardView {
   // anchor keeps hex i in view when the map is wider than the screen: the
   // player's keep, so they start where their troops are.
   anchor(i: number): void;
+  // markHome marks the person's own keep (-1: none); flyTo brings the camera
+  // to a hex and leaves it there; repaint redraws after the seat colours change.
+  markHome(tile: number, text?: string): void;
+  flyTo(tile: number): void;
+  repaint(): void;
   // snapshot draws the map now and returns a copy of the picture.
   snapshot(): HTMLCanvasElement;
   // screenOf is where hex i is drawn, in pixels from the board's top left.

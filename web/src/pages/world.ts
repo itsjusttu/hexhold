@@ -11,7 +11,7 @@ import { address, call, connect, hasWallet, onAccount, WalletError } from "../ch
 import { config, gnowebUrl } from "../config.ts";
 import { partner, relations } from "../game/diplomacy.ts";
 import { format } from "../game/orders.ts";
-import { addRules, basicArmy, classes, playerColor, unitTypes, type Units } from "../game/rules.ts";
+import { addRules, basicArmy, Building, classes, playerColor, setMySeat, unitTypes, type Units } from "../game/rules.ts";
 import { decodeHex, type Board } from "../game/world.ts";
 import { CommandBar } from "../ui/bar.ts";
 import { BoardHost } from "../ui/board.ts";
@@ -79,6 +79,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   const seatChip = h("span.chip-stat.seat-chip");
   const walletButton = h("button.chip-stat.wallet-chip", { onclick: () => void connectWallet() });
   const pactButton = h("button.iconbtn", { onclick: () => drawer("pacts"), title: "Treaties", "aria-label": "Treaties" }, icon("pact"));
+  const homeButton = h("button.iconbtn.home-btn", { onclick: () => flyHome(), title: "My realm", "aria-label": "My realm", hidden: true }, icon("keep"));
   const top = h(
     "header.hud-top",
     h("button.iconbtn", { onclick: () => pause(), title: "Menu", "aria-label": "Menu" }, icon("menu")),
@@ -86,6 +87,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     h(
       "div.hud-right",
       walletButton,
+      homeButton,
       h("button.iconbtn", { onclick: () => drawer("standings"), title: "Standings", "aria-label": "Standings" }, icon("rank")),
       h("button.iconbtn", { onclick: () => drawer("replays"), title: "Replays", "aria-label": "Replays" }, icon("log")),
       pactButton,
@@ -164,11 +166,40 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     if (status.starting) throw new NotStarted();
     current = decodeHex(await world.state());
     if (watching === 0 && !busy) host.show(current);
+    syncSeat();
     renderAll();
     if (status.season !== honorSeason) {
       honorSeason = status.season;
       void renderHonors();
     }
+  }
+
+  // syncSeat gives the person's seat its own colour, marks their keep and,
+  // the first time it is found (on load or right after joining), flies there.
+  let homeTile = -1;
+  let loaded = false;
+  function syncSeat(): void {
+    const seat = me()?.player ?? 0;
+    if (setMySeat(seat)) host.view.repaint();
+    const keep = seat && current ? current.tiles.findIndex((t) => t.owner === seat && t.building === Building.Keep) : -1;
+    homeButton.hidden = keep < 0;
+    if (keep !== homeTile) {
+      homeTile = keep;
+      host.home(keep);
+      if (keep >= 0) {
+        host.anchor(keep);
+        // The first load still runs the fly-in over the island: wait for it.
+        const wait = loaded ? 0 : 2600;
+        window.setTimeout(() => alive && watching === 0 && host.view.flyTo(keep), wait);
+      }
+    }
+    loaded = true;
+  }
+
+  function flyHome(): void {
+    if (homeTile < 0) return;
+    if (watching) void watch(0);
+    host.view.flyTo(homeTile);
   }
 
   async function readBalance(): Promise<void> {
@@ -250,7 +281,8 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
         line("seal", `Reveal your orders · ${timer} left`, `Turn ${s.open - 1}: reveal this epoch or they are void and cost a quarter of your gold`, "warn");
         break;
       case "sealed":
-        line("turn", `Waiting reveal · ${timer}`, due || `Turn ${s.open} is sealed; reveal it next epoch`, "wait");
+        if (r) line("turn", r.at > Date.now() / 1000 ? `Results in ${clock(r.at - Date.now() / 1000)} · turn ${s.open} sealed` : `Turn ${r.turn} results any moment`, `Turn ${r.turn} results arrive then; reveal turn ${s.open} in the next epoch`, "wait");
+        else line("turn", `Turn ${s.open} sealed · reveal in ${timer}`, "Come back next epoch to reveal it; watch the replays meanwhile", "wait");
         break;
       case "over":
         line("crown", "The season's last turn is played", due || "The next season starts after the final crank");
@@ -279,6 +311,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     }
     const who = address();
     walletButton.title = who ? `Connected to ${config.chainName}` : "Connect the Adena wallet to play";
+    walletButton.classList.toggle("connected", !!who);
     replace(walletButton, icon("wallet"), h("b", who ? `${who.slice(0, 5)}…${who.slice(-4)}` : "Connect"));
     pactButton.hidden = !mine || !s.treaties;
   }
@@ -662,6 +695,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   const stopAccount = onAccount(() => {
     bar.orders = [];
     slotKey = "";
+    syncSeat();
     void readBalance();
     renderAll();
     void renderHonors();
@@ -714,6 +748,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
 
   return () => {
     alive = false;
+    setMySeat(0);
     clearInterval(clockTimer);
     clearInterval(pollTimer);
     window.removeEventListener("keydown", keys);

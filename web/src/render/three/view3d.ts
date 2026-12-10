@@ -90,7 +90,14 @@ export class ThreeView implements BoardView {
   private jolt = new THREE.Vector3(); // camera shake, added while drawing
   private cameraMove = 0; // the latest camera glide; older ones stop
   private manual = false; // the person moved the camera during this turn
-  private home = { target: new THREE.Vector3(), distance: 1 };
+  private home = { target: new THREE.Vector3(), distance: 1, dir: new THREE.Vector3(0, 1, 0) };
+  // The person's own keep: a ring that breathes and a banner over it.
+  private homeTile = -1;
+  private homeRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.76, 1.02, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, toneMapped: false }),
+  );
+  private homeLabel = new CSS2DObject(labelElement("home-label", "YOU"));
   private insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
 
   constructor(host: HTMLElement) {
@@ -150,7 +157,9 @@ export class ThreeView implements BoardView {
     this.selection = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, depthWrite: false, toneMapped: false }));
     this.hover = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
     this.selection.visible = this.hover.visible = false;
-    this.scene.add(this.island, this.plan, this.targets, this.selection, this.hover);
+    this.scene.add(this.island, this.plan, this.targets, this.selection, this.hover, this.homeRing, this.homeLabel);
+    this.homeRing.renderOrder = 2;
+    this.homeRing.visible = this.homeLabel.visible = false;
 
     const canvas = this.renderer.domElement;
     canvas.addEventListener("pointermove", (e) => {
@@ -208,6 +217,23 @@ export class ThreeView implements BoardView {
     this.caps!.instanceColor!.needsUpdate = true;
     this.borders!.instanceColor!.needsUpdate = true;
     this.syncArmies(board.armies);
+    this.placeHome();
+  }
+
+  // markHome puts the ring and the banner on the person's keep; -1 takes
+  // them away.
+  markHome(tile: number, text = "YOU"): void {
+    this.homeTile = tile;
+    this.homeLabel.element.textContent = text;
+    this.placeHome();
+  }
+
+  private placeHome(): void {
+    const h = this.hexes[this.homeTile];
+    this.homeRing.visible = this.homeLabel.visible = !!h;
+    if (!h) return;
+    this.homeRing.position.copy(this.pos(this.homeTile)).setY(h.top + 0.015);
+    this.homeLabel.position.copy(this.pos(this.homeTile)).setY(h.top + 1.75);
   }
 
   // build makes the island the first time, and again only if the map changes.
@@ -398,7 +424,7 @@ export class ThreeView implements BoardView {
     }
     box(dist);
     this.controls.target.copy(target);
-    this.home = { target: target.clone(), distance: dist };
+    this.home = { target: target.clone(), distance: dist, dir: dir.clone() };
     this.controls.minDistance = dist * 0.3;
     this.controls.maxDistance = dist * 1.5;
     this.camera.far = dist * 6;
@@ -886,6 +912,14 @@ export class ThreeView implements BoardView {
     this.glide(target, this.camera.position.distanceTo(this.controls.target), 700);
   }
 
+  // flyTo brings the camera in on a hex from the usual angle, and leaves it
+  // there: the next turn does not pull back to the whole map.
+  flyTo(tile: number): void {
+    if (!this.g || tile < 0) return;
+    this.manual = true;
+    this.glide(this.pos(tile).setY(0), Math.max(this.controls.minDistance, this.home.distance * 0.6), 1100, this.home.dir);
+  }
+
   // closeUp brings the camera in on a fight, unless the person is steering.
   closeUp(tile: number): void {
     if (!this.g || tile < 0 || this.manual) return;
@@ -903,16 +937,32 @@ export class ThreeView implements BoardView {
   }
 
   // glide moves the camera's aim and distance, keeping its direction.
-  private glide(target: THREE.Vector3, distance: number, ms: number): void {
+  // With a direction it also swings round to look from there.
+  private glide(target: THREE.Vector3, distance: number, ms: number, toDir?: THREE.Vector3): void {
     const fromTarget = this.controls.target.clone();
     const fromDistance = this.camera.position.distanceTo(fromTarget);
+    const fromDir = this.camera.position.clone().sub(fromTarget).normalize();
     const id = ++this.cameraMove;
     void this.anim.tween(ms, (k) => {
       if (id !== this.cameraMove) return;
-      const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+      const dir = toDir ? fromDir.clone().lerp(toDir, k).normalize() : this.camera.position.clone().sub(this.controls.target).normalize();
       this.controls.target.lerpVectors(fromTarget, target, k);
       this.camera.position.copy(this.controls.target).addScaledVector(dir, fromDistance + (distance - fromDistance) * k);
     });
+  }
+
+  // repaint draws every house and band again, after the seat colours change.
+  repaint(): void {
+    for (const h of this.hexes) {
+      this.dropBand(h.band);
+      h.band = undefined;
+      if (h.house) this.island.remove(h.house);
+      h.house = undefined;
+      h.building = -1;
+    }
+    for (const { band } of this.armies.values()) this.dropBand(band);
+    this.armies.clear();
+    if (this.board) this.show(this.board);
   }
 
   snapshot(): HTMLCanvasElement {
@@ -990,6 +1040,10 @@ export class ThreeView implements BoardView {
     const pulse = 0.55 + 0.35 * Math.sin(time * 5);
     (this.selection.material as THREE.MeshBasicMaterial).opacity = pulse + 0.1;
     goldRing.opacity = redRing.opacity = 0.75 + 0.25 * Math.sin(time * 3.2);
+    (this.homeRing.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.35 * Math.sin(time * 2.4);
+    // On a big map, bands of one or two show only when zoomed in or hovered.
+    const far = this.camera.position.distanceTo(this.controls.target) > this.home.distance * 0.72;
+    this.labels.domElement.classList.toggle("quiet", !!this.board && this.board.radius >= 6 && far);
     this.updateHover();
     this.camera.position.add(this.jolt);
     this.renderer.render(this.scene, this.camera);
@@ -1004,6 +1058,10 @@ export class ThreeView implements BoardView {
       this.hover.position.copy(this.pos(tile)).setY(this.hexes[tile].top + 0.01);
     } else {
       this.hover.visible = false;
+    }
+    if (tile !== this.hovered) {
+      this.hexes[this.hovered]?.band?.label.element.classList.remove("show");
+      this.hexes[tile]?.band?.label.element.classList.add("show");
     }
     if (tile !== this.hovered || tile >= 0) {
       this.hovered = tile;

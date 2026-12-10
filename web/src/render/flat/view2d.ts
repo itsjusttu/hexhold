@@ -51,6 +51,7 @@ export class FlatView implements BoardView {
   private selected = -1;
   private targets: Target[] = [];
   private plan: PlanMark[] = [];
+  private home = { tile: -1, text: "YOU" };
   private planPlayer = 1;
   private tokens = new Map<string, Token>(); // armies on the road, by "from-to"
   private floats: Float[] = [];
@@ -234,6 +235,14 @@ export class FlatView implements BoardView {
     return this.board && this.g && i >= 0 && i < this.board.tiles.length ? this.center(i) : null;
   }
 
+  // The flat map always shows all of itself: nothing to fly to, and it is
+  // drawn every frame, so new seat colours show without help.
+  flyTo(): void {}
+  repaint(): void {}
+  markHome(tile: number, text = "YOU"): void {
+    this.home = { tile, text };
+  }
+
   focus(): void {}
   closeUp(): void {}
   overview(): void {}
@@ -344,6 +353,14 @@ export class FlatView implements BoardView {
       if (total(t.units) > 0) this.badge(x, y + s * 0.32, t.units, t.owner, 1);
     });
 
+    if (this.home.tile >= 0 && this.home.tile < (this.board?.tiles.length ?? 0)) {
+      const [x, y] = this.center(this.home.tile);
+      this.hexPath(x, y, s * 0.98);
+      c.strokeStyle = `rgba(255, 244, 194, ${0.6 + 0.35 * Math.sin(time * 2.4)})`;
+      c.lineWidth = Math.max(3, s * 0.16);
+      c.stroke();
+      this.glyph(x, y - s * 0.95, this.home.text, "#fff4c2", s * 0.5);
+    }
     for (const m of this.plan) this.drawPlan(m);
     const glow = 0.7 + 0.3 * Math.sin(time * 3.2);
     for (const t of this.targets) {
