@@ -584,7 +584,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
         {
           title: "Mint this badge as a soulbound GRC721 token",
           onclick: async () => {
-            if (await send("Claim", [String(season)], 30_000_000, `Badge ${id} is now a GRC721 token.`, config.badges)) void renderHonors();
+            if (await send("Claim", [String(season)], 20_000_000, `Badge ${id} is now a GRC721 token.`, config.badges)) void renderHonors();
           },
         },
         "Claim NFT",
