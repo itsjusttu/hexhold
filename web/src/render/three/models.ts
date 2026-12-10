@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { Building, Terrain, type Units } from "../../game/rules.ts";
+import { Building, playerColor as seatColor, seatHue, Terrain, type Units } from "../../game/rules.ts";
 
 export const palette = {
   top: [0x9cc463, 0x6d9c48, 0xb9ad62, 0x9b958c, 0xe6c24f, 0xc9b3e8], // by terrain
@@ -26,7 +26,9 @@ export const heights = [0.12, 0.16, 0.36, 0.3, 0.14, 0.26];
 
 export function playerColor(p: number): THREE.Color {
   if (p === 0) return new THREE.Color(palette.neutral);
-  return new THREE.Color().setHSL(((p * 137 + 83) % 360) / 360, 0.68, 0.5, THREE.SRGBColorSpace);
+  const css = seatColor(p);
+  if (!css.startsWith("hsl")) return new THREE.Color(css);
+  return new THREE.Color().setHSL(seatHue(p) / 360, 0.68, 0.5, THREE.SRGBColorSpace);
 }
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
@@ -202,7 +204,7 @@ export function troops(units: Units, color: THREE.Color): THREE.Group {
     bands.set(key, geometry);
   }
   const mesh = new THREE.Mesh(geometry, bandMaterial);
-  mesh.scale.setScalar(1.25);
+  mesh.scale.setScalar(1.5);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   const g = new THREE.Group();

@@ -1,7 +1,7 @@
 // Playing a turn back: the board animates step by step while the log fills
 // in, with speed and skip controls.
 
-import { isFight, steps, type GameEvent, type Names } from "../game/events.ts";
+import { isFight, steps, type GameEvent, type Names, type Step } from "../game/events.ts";
 import { playerColor } from "../game/rules.ts";
 import { story } from "../game/story.ts";
 import type { Board } from "../game/world.ts";
@@ -57,14 +57,24 @@ export class TurnPlayer {
   private log: TurnLog;
   follow = false; // glide the camera to each step, for big maps
   playing = false;
+  speed = 2;
+  // me is the reader's seat: steps without them play three times faster and
+  // without a close-up, so their own turn arrives sooner.
+  me = 0;
+  // onFight shows a fight while the map plays it; the step waits for both.
+  onFight: ((step: Step, speed: number) => Promise<void>) | null = null;
+  onSkip: () => void = () => {};
 
   constructor(board: BoardHost, log: TurnLog) {
     this.board = board;
     this.log = log;
   }
 
+  private skipped = false;
+
   async play(title: string, before: Board, events: GameEvent[], names: Names, after?: Board): Promise<void> {
     this.playing = true;
+    this.skipped = false;
     this.log.start(title);
     this.board.view.instant = false;
     this.board.show(before);
@@ -76,21 +86,31 @@ export class TurnPlayer {
       // Read the view at every step: switching between 3D and flat replaces it.
       const view = this.board.view;
       const fight = step.events.some(isFight);
-      if (fight) view.closeUp(step.tile);
+      const mine = this.me === 0 || step.events.some((e) => involves(e, this.me));
+      view.speed = mine ? this.speed : this.speed * 3;
+      if (fight && mine) view.closeUp(step.tile);
       else if (close) view.overview();
       else if (this.follow && step.tile >= 0) view.focus(step.tile);
       close = fight;
-      await view.play(step);
+      // Others' arrivals and fights just appear; the log still tells them.
+      const quick = !mine && step.phase !== "orders";
+      if (quick) view.instant = true;
+      await Promise.all([view.play(step), fight && this.onFight && !view.instant ? this.onFight(step, view.speed) : null]);
+      if (quick && !this.skipped) view.instant = false;
       this.board.track(step.after);
     }
     this.board.view.overview();
     this.board.view.instant = false;
+    this.board.view.speed = this.speed;
     this.board.show(after ?? (list.length ? list[list.length - 1].after : before));
     this.playing = false;
   }
 
   skip(): void {
-    if (this.playing) this.board.view.instant = true;
+    if (!this.playing) return;
+    this.skipped = true;
+    this.board.view.instant = true;
+    this.onSkip();
   }
 
   // controls are the speed and skip buttons for a turn being played.
@@ -99,12 +119,16 @@ export class TurnPlayer {
     const buttons = speeds.map((s) =>
       h("button.chip", {
         onclick: () => {
-          this.board.view.speed = s;
+          this.speed = this.board.view.speed = s;
           buttons.forEach((b, k) => b.classList.toggle("on", speeds[k] === s));
         },
       }, `${s}×`),
     );
-    buttons[speeds.indexOf(this.board.view.speed)]?.classList.add("on");
+    buttons[speeds.indexOf(this.speed)]?.classList.add("on");
     return h("div.speed", h("span.muted", "Speed"), ...buttons, h("button.chip", { onclick: () => this.skip() }, "Skip ⏭"));
   }
 }
+
+// involves reports whether an event is about player p: theirs, against
+// them, or a fight they are in.
+const involves = (e: GameEvent, p: number): boolean => e.player === p || e.prev === p || !!e.sides?.some((s) => s.player === p);

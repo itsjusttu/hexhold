@@ -6,15 +6,21 @@ import { grid, type Grid } from "../../game/hex.ts";
 import { Building, total, unitsText, type Units } from "../../game/rules.ts";
 import type { Army, Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
-import type { BoardView, PlanMark } from "../view.ts";
+import type { BoardView, Insets, PlanMark, Target } from "../view.ts";
 import { building, heights, mat, palette, playerColor, scenery, standard, troops } from "./models.ts";
 import { Sea } from "./water.ts";
 
 const capHeight = 0.07;
 const buildingSpot = new THREE.Vector2(0, -0.3);
 const troopSpot = new THREE.Vector2(0, 0.36);
-// Bands this big always show their number; smaller ones only on hover.
-const bigBand = 15;
+// Target rings: gold for a march, red for an attack. They pulse together.
+const ringShape = new THREE.RingGeometry(0.7, 0.93, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2);
+const fillShape = new THREE.CircleGeometry(0.7, 6, Math.PI / 2).rotateX(-Math.PI / 2);
+const ringOptions = { transparent: true, depthWrite: false, toneMapped: false } as const;
+const goldRing = new THREE.MeshBasicMaterial({ color: 0xffb81f, ...ringOptions });
+const goldFill = new THREE.MeshBasicMaterial({ color: 0xffd04a, ...ringOptions, opacity: 0.28 });
+const redRing = new THREE.MeshBasicMaterial({ color: 0xff2a1a, ...ringOptions });
+const redFill = new THREE.MeshBasicMaterial({ color: 0xff3a24, ...ringOptions, opacity: 0.3 });
 
 interface Band {
   key: string; // owner and units, to know when to rebuild
@@ -45,6 +51,7 @@ export class ThreeView implements BoardView {
   readonly kind = "3d";
   onPick: (tile: number) => void = () => {};
   onHover: (tile: number, x: number, y: number) => void = () => {};
+  onUnplan: (k: number) => void = () => {};
 
   private readonly host: HTMLElement;
   private readonly renderer: THREE.WebGLRenderer;
@@ -70,6 +77,10 @@ export class ThreeView implements BoardView {
   private armies = new Map<string, { army: Army; band: Band }>();
   private plan = new THREE.Group();
   private planLabels: CSS2DObject[] = [];
+  private targetLabels: CSS2DObject[] = [];
+  private rim: THREE.Vector3[] = []; // points around the island's edge, for framing
+  private bound = 1; // how far the camera's aim may wander from the centre
+  private anchorTile = -1;
   private selection: THREE.Mesh;
   private hover: THREE.Mesh;
   private targets = new THREE.Group();
@@ -79,9 +90,15 @@ export class ThreeView implements BoardView {
   private jolt = new THREE.Vector3(); // camera shake, added while drawing
   private cameraMove = 0; // the latest camera glide; older ones stop
   private manual = false; // the person moved the camera during this turn
-  private home = { target: new THREE.Vector3(), distance: 1 };
-  private insets = { left: 0, right: 0 };
-  private visibleAspect = 1;
+  private home = { target: new THREE.Vector3(), distance: 1, dir: new THREE.Vector3(0, 1, 0) };
+  // The person's own keep: a ring that breathes and a banner over it.
+  private homeTile = -1;
+  private homeRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.76, 1.02, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, toneMapped: false }),
+  );
+  private homeLabel = new CSS2DObject(labelElement("home-label", "YOU"));
+  private insets: Insets = { left: 0, right: 0, top: 0, bottom: 0 };
 
   constructor(host: HTMLElement) {
     this.host = host;
@@ -105,6 +122,22 @@ export class ThreeView implements BoardView {
     this.controls.minPolarAngle = 0.25;
     this.controls.screenSpacePanning = false;
     this.controls.autoRotateSpeed = 0.35;
+    // Like a map: drag to move, pinch or scroll to zoom, two fingers or the
+    // right button to turn.
+    this.controls.zoomToCursor = true;
+    this.controls.mouseButtons = { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE };
+    this.controls.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    this.controls.addEventListener("change", () => {
+      const t = this.controls.target;
+      const far = Math.hypot(t.x, t.z);
+      if (far > this.bound) {
+        const k = this.bound / far;
+        this.camera.position.x -= t.x * (1 - k);
+        this.camera.position.z -= t.z * (1 - k);
+        t.x *= k;
+        t.z *= k;
+      }
+    });
     this.controls.addEventListener("start", () => {
       this.manual = true;
       this.cameraMove++;
@@ -121,13 +154,17 @@ export class ThreeView implements BoardView {
     this.scene.background = skyTexture();
 
     const ring = new THREE.RingGeometry(0.8, 0.97, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2);
-    this.selection = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: 0xffd56a, transparent: true, depthWrite: false }));
+    this.selection = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: 0xfff1b8, transparent: true, depthWrite: false, toneMapped: false }));
     this.hover = new THREE.Mesh(ring, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
     this.selection.visible = this.hover.visible = false;
-    this.scene.add(this.island, this.plan, this.targets, this.selection, this.hover);
+    this.scene.add(this.island, this.plan, this.targets, this.selection, this.hover, this.homeRing, this.homeLabel);
+    this.homeRing.renderOrder = 2;
+    this.homeRing.visible = this.homeLabel.visible = false;
 
     const canvas = this.renderer.domElement;
     canvas.addEventListener("pointermove", (e) => {
+      // A finger has no hover: the bottom bar shows the tapped hex.
+      if (e.pointerType !== "mouse") return;
       const r = canvas.getBoundingClientRect();
       this.pointer.x = e.clientX - r.left;
       this.pointer.y = e.clientY - r.top;
@@ -180,6 +217,23 @@ export class ThreeView implements BoardView {
     this.caps!.instanceColor!.needsUpdate = true;
     this.borders!.instanceColor!.needsUpdate = true;
     this.syncArmies(board.armies);
+    this.placeHome();
+  }
+
+  // markHome puts the ring and the banner on the person's keep; -1 takes
+  // them away.
+  markHome(tile: number, text = "YOU"): void {
+    this.homeTile = tile;
+    this.homeLabel.element.textContent = text;
+    this.placeHome();
+  }
+
+  private placeHome(): void {
+    const h = this.hexes[this.homeTile];
+    this.homeRing.visible = this.homeLabel.visible = !!h;
+    if (!h) return;
+    this.homeRing.position.copy(this.pos(this.homeTile)).setY(h.top + 0.015);
+    this.homeLabel.position.copy(this.pos(this.homeTile)).setY(h.top + 1.75);
   }
 
   // build makes the island the first time, and again only if the map changes.
@@ -228,7 +282,17 @@ export class ThreeView implements BoardView {
     // The sea and the light are sized to the map.
     const extent = Math.sqrt(3) * (board.radius + 1);
     const shore: [number, number][] = [];
-    for (let i = 0; i < n; i++) if (g.neighbors(i).length < 6) shore.push(g.position(i));
+    this.rim = [];
+    for (let i = 0; i < n; i++) {
+      if (g.neighbors(i).length === 6) continue;
+      const [x, z] = g.position(i);
+      shore.push([x, z]);
+      for (let k = 0; k < 12; k++) {
+        const a = (k * Math.PI) / 6;
+        this.rim.push(new THREE.Vector3(x + Math.cos(a) * 0.95, this.hexes[i].top + 0.3, z + Math.sin(a) * 0.95));
+      }
+    }
+    this.bound = Math.sqrt(3) * board.radius * 0.8;
     this.sea = new Sea(1.6 * board.radius + 1, shore);
     this.island.add(this.sea.group);
 
@@ -287,21 +351,84 @@ export class ThreeView implements BoardView {
     this.hexes = [];
   }
 
+  // frameCamera finds the closest view that still shows the whole island in
+  // the part of the screen that no bar or panel covers.
   private frameCamera(): void {
-    if (!this.board) return;
-    const bound = Math.sqrt(3) * this.board.radius + 1.2;
-    const aspect = this.visibleAspect;
-    const vfov = (this.camera.fov * Math.PI) / 180;
-    const hfov = 2 * Math.atan(Math.tan(vfov / 2) * aspect);
-    const dist = (bound / Math.sin(Math.min(vfov, hfov) / 2)) * 1.02;
-    const elev = 0.95;
-    this.camera.position.set(0, Math.sin(elev) * dist, Math.cos(elev) * dist);
-    this.controls.target.set(0, 0, 0.2);
-    this.home = { target: this.controls.target.clone(), distance: dist };
-    this.controls.minDistance = bound * 0.6;
-    this.controls.maxDistance = dist * 1.8;
+    if (!this.board || !this.rim.length) return;
+    const w = this.host.clientWidth || 1;
+    const h = this.host.clientHeight || 1;
+    const { left, right, top, bottom } = this.insets;
+    const room = { w: Math.max(0.4, 1 - (left + right) / w) * 2, h: Math.max(0.4, 1 - (top + bottom) / h) * 2 };
+    // A tall screen looks down more steeply, so the island uses its height,
+    // and lets the island run past the sides: a drag shows the rest.
+    const tall = room.w * w < room.h * h * 0.8;
+    const elev = tall ? 1.08 : 0.95;
+    const wide = tall ? Math.min(1.45, (room.h * h) / (room.w * w)) : 0.96;
+    const dir = new THREE.Vector3(0, Math.sin(elev), Math.cos(elev));
+    const target = new THREE.Vector3();
+    const box = (d: number) => {
+      this.camera.position.copy(target).addScaledVector(dir, d);
+      this.camera.lookAt(target);
+      this.camera.updateMatrixWorld();
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      const p = new THREE.Vector3();
+      for (const r of this.rim) {
+        p.copy(r).project(this.camera);
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+      }
+      return { w: x1 - x0, h: y1 - y0, mid: (y0 + y1) / 2, x0, x1 };
+    };
+    const fit = () => {
+      let lo = 1;
+      let hi = 400;
+      for (let k = 0; k < 28; k++) {
+        const d = (lo + hi) / 2;
+        const b = box(d);
+        if (b.w <= room.w * wide && b.h <= room.h * 0.94) hi = d;
+        else lo = d;
+      }
+      return hi;
+    };
+    let dist = fit();
+    // The near shore looks bigger than the far one: slide the aim so the
+    // island sits in the middle of the free space, then fit again.
+    for (let k = 0; k < 3; k++) {
+      const off = box(dist).mid;
+      target.z += 0.5;
+      const moved = box(dist).mid;
+      target.z -= 0.5;
+      const slope = (moved - off) / 0.5;
+      if (Math.abs(slope) > 1e-6) target.z -= (off - (bottom - top) / h) / slope;
+    }
+    dist = fit();
+    // When the island is wider than the screen, slide sideways towards the
+    // anchor hex, but never so far that open sea shows beside the island.
+    if (this.anchorTile >= 0 && this.hexes[this.anchorTile]) {
+      const b = box(dist);
+      const spare = (b.w - room.w) / 2;
+      if (spare > 0) {
+        const p = this.pos(this.anchorTile).project(this.camera);
+        target.x += 0.5;
+        box(dist);
+        const q = this.pos(this.anchorTile).project(this.camera);
+        target.x -= 0.5;
+        const slope = (q.x - p.x) / 0.5;
+        if (Math.abs(slope) > 1e-6) {
+          const shift = Math.max(-spare, Math.min(spare, p.x));
+          target.x += -shift / slope;
+        }
+      }
+    }
+    box(dist);
+    this.controls.target.copy(target);
+    this.home = { target: target.clone(), distance: dist, dir: dir.clone() };
+    this.controls.minDistance = dist * 0.3;
+    this.controls.maxDistance = dist * 1.5;
     this.camera.far = dist * 6;
-    this.scene.fog = new THREE.Fog(0xcfe6ee, dist * 1.4, dist * 3.2);
+    this.scene.fog = new THREE.Fog(0xcfe6ee, dist * 1.6, dist * 3.6);
     this.camera.updateProjectionMatrix();
   }
 
@@ -352,8 +479,9 @@ export class ThreeView implements BoardView {
     const color = playerColor(owner);
     const obj = troops(units, color);
     const el = labelElement("troop-label", String(total(units)), color);
+    // A band of one or two is common and says little: a small, quiet badge.
+    if (total(units) <= 2) el.classList.add("small");
     el.title = unitsText(units);
-    el.hidden = total(units) < bigBand;
     const label = new CSS2DObject(el);
     label.position.set(0, 0.55, 0);
     obj.add(label);
@@ -529,7 +657,9 @@ export class ThreeView implements BoardView {
         if (house) await this.anim.tween(400, (k) => house.scale.set(1, Math.max(0.01, 1 - k), 1), ease.out);
       }
       this.setTroops(dest, captured.player, step.after.tiles[dest].units);
-      await Promise.all([this.claim(dest, captured.player), this.wave(dest, captured.player), this.swapFlag(dest, captured.prev, captured.player)]);
+      // The flag finishes on its own while the turn goes on.
+      void this.swapFlag(dest, captured.prev, captured.player);
+      await Promise.all([this.claim(dest, captured.player), this.wave(dest, captured.player)]);
     } else {
       await this.anim.wait(150);
     }
@@ -585,7 +715,7 @@ export class ThreeView implements BoardView {
     }
     const flag = pole(to);
     await this.anim.tween(450, (k) => flag.scale.set(1, Math.max(0.01, k), 1), ease.back);
-    await this.anim.wait(600);
+    await this.anim.wait(400);
     await this.anim.tween(250, (k) => flag.scale.setScalar(Math.max(0.01, 1 - k)), ease.out);
     flag.removeFromParent();
   }
@@ -714,6 +844,9 @@ export class ThreeView implements BoardView {
   // ---- planning and selection ----
 
   setPlan(marks: PlanMark[], player: number): void {
+    this.plan.traverse((o) => {
+      if (o instanceof THREE.Mesh) o.geometry.dispose();
+    });
     this.plan.clear();
     for (const l of this.planLabels) l.element.remove();
     this.planLabels = [];
@@ -724,25 +857,46 @@ export class ThreeView implements BoardView {
         const arrow = arrowMesh(this.pos(m.tile), this.pos(m.to), color);
         this.plan.add(arrow);
       }
-      const label = new CSS2DObject(labelElement("plan-label", m.text, color));
-      const at = m.kind === "M" && m.to !== undefined ? this.roadPoint(m.tile, m.to, 0.5) : this.pos(m.tile);
-      label.position.copy(at).setY(at.y + (m.kind === "M" ? 0.35 : 0.9));
+      const el = labelElement(`plan-label plan-${m.kind}`, m.text, color);
+      const k = marks.indexOf(m);
+      el.append(Object.assign(document.createElement("span"), { className: "plan-x", textContent: "×" }));
+      el.title = "Tap to cancel this order";
+      el.addEventListener("pointerdown", (e) => e.stopPropagation());
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.onUnplan(k);
+      });
+      const label = new CSS2DObject(el);
+      // A march's label sits just past the arrow's head, low, so the whole
+      // path stays in sight.
+      const at = m.kind === "M" && m.to !== undefined ? this.roadPoint(m.tile, m.to, 1.2) : this.pos(m.tile);
+      label.position.copy(at).setY(at.y + (m.kind === "M" ? 0.2 : 1.0));
       this.plan.add(label);
       this.planLabels.push(label);
     }
   }
 
-  select(tile: number, targets: number[]): void {
+  select(tile: number, targets: Target[]): void {
     this.targets.clear();
+    for (const l of this.targetLabels) l.element.remove();
+    this.targetLabels = [];
     this.selection.visible = tile >= 0 && !!this.g;
     if (!this.selection.visible) return;
     this.selection.position.copy(this.pos(tile)).setY(this.hexes[tile].top + 0.012);
-    const ring = new THREE.RingGeometry(0.62, 0.9, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2);
-    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.4, depthWrite: false });
     for (const t of targets) {
-      const m = new THREE.Mesh(ring, material);
-      m.position.copy(this.pos(t)).setY(this.hexes[t].top + 0.012);
-      this.targets.add(m);
+      const at = this.pos(t.tile).setY(this.hexes[t.tile].top + 0.014);
+      const ring = new THREE.Mesh(ringShape, t.foe ? redRing : goldRing);
+      const fill = new THREE.Mesh(fillShape, t.foe ? redFill : goldFill);
+      ring.position.copy(at);
+      fill.position.copy(at);
+      ring.renderOrder = fill.renderOrder = 3;
+      this.targets.add(ring, fill);
+      if (t.text) {
+        const label = new CSS2DObject(labelElement(t.foe ? "target-label foe" : "target-label", t.text));
+        label.position.copy(at).setY(at.y + 0.75);
+        this.targets.add(label);
+        this.targetLabels.push(label);
+      }
     }
   }
 
@@ -756,6 +910,14 @@ export class ThreeView implements BoardView {
     if (!this.g || tile < 0) return;
     const target = this.pos(tile).setY(0).multiplyScalar(0.45);
     this.glide(target, this.camera.position.distanceTo(this.controls.target), 700);
+  }
+
+  // flyTo brings the camera in on a hex from the usual angle, and leaves it
+  // there: the next turn does not pull back to the whole map.
+  flyTo(tile: number): void {
+    if (!this.g || tile < 0) return;
+    this.manual = true;
+    this.glide(this.pos(tile).setY(0), Math.max(this.controls.minDistance, this.home.distance * 0.6), 1100, this.home.dir);
   }
 
   // closeUp brings the camera in on a fight, unless the person is steering.
@@ -775,16 +937,55 @@ export class ThreeView implements BoardView {
   }
 
   // glide moves the camera's aim and distance, keeping its direction.
-  private glide(target: THREE.Vector3, distance: number, ms: number): void {
+  // With a direction it also swings round to look from there.
+  private glide(target: THREE.Vector3, distance: number, ms: number, toDir?: THREE.Vector3): void {
     const fromTarget = this.controls.target.clone();
     const fromDistance = this.camera.position.distanceTo(fromTarget);
+    const fromDir = this.camera.position.clone().sub(fromTarget).normalize();
     const id = ++this.cameraMove;
     void this.anim.tween(ms, (k) => {
       if (id !== this.cameraMove) return;
-      const dir = this.camera.position.clone().sub(this.controls.target).normalize();
+      const dir = toDir ? fromDir.clone().lerp(toDir, k).normalize() : this.camera.position.clone().sub(this.controls.target).normalize();
       this.controls.target.lerpVectors(fromTarget, target, k);
       this.camera.position.copy(this.controls.target).addScaledVector(dir, fromDistance + (distance - fromDistance) * k);
     });
+  }
+
+  // repaint draws every house and band again, after the seat colours change.
+  repaint(): void {
+    for (const h of this.hexes) {
+      this.dropBand(h.band);
+      h.band = undefined;
+      if (h.house) this.island.remove(h.house);
+      h.house = undefined;
+      h.building = -1;
+    }
+    for (const { band } of this.armies.values()) this.dropBand(band);
+    this.armies.clear();
+    if (this.board) this.show(this.board);
+  }
+
+  snapshot(): HTMLCanvasElement {
+    // Copy right after drawing: the WebGL buffer is cleared once shown.
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    const c = document.createElement("canvas");
+    c.width = src.width;
+    c.height = src.height;
+    c.getContext("2d")!.drawImage(src, 0, 0);
+    return c;
+  }
+
+  anchor(i: number): void {
+    if (i === this.anchorTile) return;
+    this.anchorTile = i;
+    this.frameCamera();
+  }
+
+  screenOf(i: number): [number, number] | null {
+    if (!this.g || !this.hexes[i]) return null;
+    const p = this.pos(i).project(this.camera);
+    return [((p.x + 1) / 2) * this.host.clientWidth, ((1 - p.y) / 2) * this.host.clientHeight];
   }
 
   // ---- frame loop ----
@@ -804,22 +1005,23 @@ export class ThreeView implements BoardView {
     this.renderer.domElement.style.width = `${w}px`;
     this.renderer.domElement.style.height = `${h}px`;
     this.labels.setSize(w, h);
-    // Panels cover the sides: centre the map in the space between them by
-    // rendering part of a wider frame.
-    const { left, right } = this.insets;
-    const visible = Math.max(w * 0.4, w - left - right);
-    const shift = left + visible / 2 - w / 2;
-    const full = w + 2 * Math.abs(shift);
-    this.camera.aspect = full / h;
-    this.camera.setViewOffset(full, h, shift < 0 ? 2 * -shift : 0, 0, w, h);
-    this.visibleAspect = visible / h;
+    // Bars and panels cover the edges: centre the map in the free space by
+    // rendering part of a larger frame.
+    const { left, right, top, bottom } = this.insets;
+    const sx = (left - right) / 2;
+    const sy = (top - bottom) / 2;
+    const fullW = w + 2 * Math.abs(sx);
+    const fullH = h + 2 * Math.abs(sy);
+    this.camera.aspect = fullW / fullH;
+    this.camera.setViewOffset(fullW, fullH, sx < 0 ? -2 * sx : 0, sy < 0 ? -2 * sy : 0, w, h);
     this.camera.updateProjectionMatrix();
     this.frameCamera();
   }
 
-  setInsets(left: number, right: number): void {
-    if (left === this.insets.left && right === this.insets.right) return;
-    this.insets = { left, right };
+  setInsets(insets: Insets): void {
+    const o = this.insets;
+    if (insets.left === o.left && insets.right === o.right && insets.top === o.top && insets.bottom === o.bottom) return;
+    this.insets = { ...insets };
     this.fit();
   }
 
@@ -837,6 +1039,11 @@ export class ThreeView implements BoardView {
     });
     const pulse = 0.55 + 0.35 * Math.sin(time * 5);
     (this.selection.material as THREE.MeshBasicMaterial).opacity = pulse + 0.1;
+    goldRing.opacity = redRing.opacity = 0.75 + 0.25 * Math.sin(time * 3.2);
+    (this.homeRing.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.35 * Math.sin(time * 2.4);
+    // On a big map, bands of one or two show only when zoomed in or hovered.
+    const far = this.camera.position.distanceTo(this.controls.target) > this.home.distance * 0.72;
+    this.labels.domElement.classList.toggle("quiet", !!this.board && this.board.radius >= 6 && far);
     this.updateHover();
     this.camera.position.add(this.jolt);
     this.renderer.render(this.scene, this.camera);
@@ -846,28 +1053,20 @@ export class ThreeView implements BoardView {
 
   private updateHover(): void {
     const tile = this.pointer.inside ? this.pick(this.pointer.x, this.pointer.y) : -1;
-    if (tile !== this.hovered) {
-      this.reveal(this.hovered, false);
-      this.reveal(tile, true);
-    }
     if (tile >= 0) {
       this.hover.visible = true;
       this.hover.position.copy(this.pos(tile)).setY(this.hexes[tile].top + 0.01);
     } else {
       this.hover.visible = false;
     }
+    if (tile !== this.hovered) {
+      this.hexes[this.hovered]?.band?.label.element.classList.remove("show");
+      this.hexes[tile]?.band?.label.element.classList.add("show");
+    }
     if (tile !== this.hovered || tile >= 0) {
       this.hovered = tile;
       this.onHover(tile, this.pointer.x, this.pointer.y);
     }
-  }
-
-  // reveal shows or hides the number of a small band on hex i.
-  private reveal(i: number, on: boolean): void {
-    const band = i >= 0 ? this.hexes[i]?.band : undefined;
-    if (!band) return;
-    const el = band.label.element;
-    el.hidden = !on && Number(el.textContent) < bigBand;
   }
 
   dispose(): void {
@@ -891,27 +1090,35 @@ const sparkWhite = new THREE.MeshBasicMaterial({ color: 0xfff4d6 });
 const dustGeometry = new THREE.IcosahedronGeometry(1, 0);
 const dustMaterial = new THREE.MeshStandardMaterial({ color: 0xe9dcc0, transparent: true, flatShading: true, depthWrite: false });
 
-function arrowMesh(a: THREE.Vector3, b: THREE.Vector3, color: THREE.Color): THREE.Mesh {
-  const len = a.distanceTo(new THREE.Vector3(b.x, a.y, b.z));
-  const shape = new THREE.Shape();
-  const w = 0.09;
-  const head = 0.26;
-  const start = 0.35;
-  const end = len - 0.3;
-  shape.moveTo(start, -w);
-  shape.lineTo(end - head, -w);
-  shape.lineTo(end - head, -w * 2.6);
-  shape.lineTo(end, 0);
-  shape.lineTo(end - head, w * 2.6);
-  shape.lineTo(end - head, w);
-  shape.lineTo(start, w);
-  const geo = new THREE.ShapeGeometry(shape).rotateX(-Math.PI / 2);
-  const mesh = new THREE.Mesh(geo, mat(color, { emissive: color.getHex() }));
-  mesh.position.set(a.x, Math.max(a.y, b.y) + 0.05, a.z);
-  mesh.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
-  mesh.renderOrder = 2;
-  return mesh;
+// arrowMesh is a march order: an arc from one hex to the next, high enough
+// to clear the troops, with a head where it lands and a dark rim so it reads
+// on land of any colour.
+function arrowMesh(a: THREE.Vector3, b: THREE.Vector3, color: THREE.Color): THREE.Group {
+  const from = a.clone().lerp(b, 0.22).setY(a.y + 0.35);
+  const to = b.clone().lerp(a, 0.18).setY(b.y + 0.12);
+  const peak = from.clone().lerp(to, 0.5).setY(Math.max(a.y, b.y) + 0.7);
+  const curve = new THREE.QuadraticBezierCurve3(from, peak, to);
+  const bright = color.clone().lerp(new THREE.Color(0xffffff), 0.08);
+  const material = mat(bright, { emissive: bright.getHex() });
+  material.emissiveIntensity = 0.5;
+  const g = new THREE.Group();
+  const tip = curve.getTangent(1).normalize();
+  const up = new THREE.Vector3(0, 1, 0);
+  for (const [r, m] of [
+    [0.1, material],
+    [0.135, arrowRim],
+  ] as const) {
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, r, 8), m);
+    const head = new THREE.Mesh(new THREE.ConeGeometry(r * 2.6, r * 4.2, 10).translate(0, r * 2.1, 0), m);
+    head.position.copy(to);
+    head.quaternion.setFromUnitVectors(up, tip);
+    tube.castShadow = head.castShadow = m === material;
+    g.add(tube, head);
+  }
+  return g;
 }
+
+const arrowRim = new THREE.MeshBasicMaterial({ color: 0x1c130a, side: THREE.BackSide });
 
 function skyTexture(): THREE.Texture {
   const c = document.createElement("canvas");

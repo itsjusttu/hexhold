@@ -1,11 +1,12 @@
 // The order editor: click your hex, then recruit, build or march. Orders are
 // only planned here; the chain checks every one when the turn resolves.
 
+import { forecast } from "../game/forecast.ts";
 import { grid } from "../game/hex.ts";
 import { cost, label, type Order } from "../game/orders.ts";
 import { basicArmy, Building, buildings, classes, maxOrders, recruits, Terrain, terrains, total, unitsText, unitTypes, type Units } from "../game/rules.ts";
 import type { Board } from "../game/world.ts";
-import type { PlanMark } from "../render/view.ts";
+import type { PlanMark, Target } from "../render/view.ts";
 import type { BoardHost } from "./board.ts";
 import { h, replace } from "./dom.ts";
 
@@ -16,16 +17,19 @@ export class OrderEditor {
   // breaks says whether marching onto a hex of the given owner breaks a treaty.
   breaks: (owner: number) => boolean = () => false;
 
-  private host: BoardHost;
-  private board?: Board;
-  private player = 0;
-  private selected = -1;
-  private march: Units = [0, 0, 0];
+  protected host: BoardHost;
+  protected board?: Board;
+  protected player = 0;
+  protected selected = -1;
+  protected march: Units = [0, 0, 0];
   private recruitCounts: number[] = [1, 1, 1];
   enabled = true;
 
   constructor(host: BoardHost) {
     this.host = host;
+    host.onUnplan = (k) => {
+      if (this.enabled) this.remove(k);
+    };
   }
 
   // reset starts a new turn's orders on a board.
@@ -37,17 +41,22 @@ export class OrderEditor {
     this.render();
   }
 
+  // current is the hex the player has selected, or -1.
+  get current(): number {
+    return this.selected;
+  }
+
   get gold(): number {
     const p = this.board?.players[this.player - 1];
     return (p?.gold ?? 0) - this.orders.reduce((s, o) => s + cost(o, this.army), 0);
   }
 
-  private get army(): Units {
+  protected get army(): Units {
     return this.board?.players[this.player - 1]?.army ?? basicArmy;
   }
 
   // units is what stands on hex i once the planned orders before it run.
-  private unitsAt(i: number): Units {
+  protected unitsAt(i: number): Units {
     const u = [...this.board!.tiles[i].units] as Units;
     for (const o of this.orders) {
       if (o.kind === "R" && o.tile === i) u[o.cls] += o.count;
@@ -56,12 +65,29 @@ export class OrderEditor {
     return u;
   }
 
-  private targets(i: number): number[] {
+  protected targets(i: number): number[] {
     const b = this.board!;
     if (total(this.unitsAt(i)) === 0) return [];
     return grid(b.radius)
       .neighbors(i)
       .filter((n) => b.tiles[n].terrain !== Terrain.Mountain && !this.orders.some((o) => o.kind === "M" && o.tile === i && o.to === n));
+  }
+
+  // goals marks where the selected troops can go; a foe's hex shows the
+  // battle forecast for the troops chosen to march.
+  goals(i: number): Target[] {
+    const b = this.board!;
+    return this.targets(i).map((n) => {
+      const t = b.tiles[n];
+      const foe = t.owner !== this.player && (t.owner > 0 || total(t.units) > 0);
+      if (!foe) return { tile: n };
+      const f = forecast(b, this.player, n, this.march);
+      if (!f) return { tile: n, foe };
+      const pact = t.owner > 0 && this.breaks(t.owner) ? "⚠ " : "";
+      if (f.shielded) return { tile: n, foe, text: "shielded" };
+      const lost = Math.round(f.lost);
+      return { tile: n, foe, text: `${pact}${Math.round(f.win * 100)}%${lost ? ` · −${lost}` : ""}` };
+    });
   }
 
   pick(tile: number): void {
@@ -81,7 +107,7 @@ export class OrderEditor {
     this.render();
   }
 
-  private add(o: Order): void {
+  protected add(o: Order): void {
     if (this.orders.length >= maxOrders) return;
     this.orders = [...this.orders, o];
     if (this.selected >= 0) this.march = this.unitsAt(this.selected);
@@ -115,7 +141,12 @@ export class OrderEditor {
     if (!this.board) return;
     const view = this.host.view;
     view.setPlan(this.marks(), this.player);
-    view.select(this.selected, this.selected >= 0 ? this.targets(this.selected) : []);
+    view.select(this.selected, this.selected >= 0 ? this.goals(this.selected) : []);
+    this.draw();
+  }
+
+  // draw fills the editor's element; the HUD's bottom bar draws its own.
+  protected draw(): void {
     replace(this.el, this.selected >= 0 ? this.actions(this.selected) : h("p.hint", "Click one of your hexes to give it orders."), this.list());
   }
 

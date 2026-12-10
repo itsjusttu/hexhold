@@ -6,9 +6,67 @@
     <title>Hexhold — a territory war on Gno.land</title>
     <meta name="description" content="A free territory strategy game on Gno.land. Every battle is resolved on chain by a deterministic engine and can be replayed by anyone." />
     <meta name="theme-color" content="#101820" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Hexhold — the war table of the Gnome Tavern" />
+    <meta property="og:description" content="A free territory war on Gno.land. Every battle resolved on chain; open a link to replay it." />
+    <meta property="og:image" content="https://hexhold-sigma.vercel.app/og.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/poster.jpg" as="image" />
+    <style>
+      /* Shown until the scripts arrive: a still of the map, never a blank page. */
+      #splash {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        background: radial-gradient(closest-side, rgba(20, 10, 4, 0.55), rgba(20, 10, 4, 0.85)), #13202a url(/poster.jpg) center / cover;
+        color: #f3e6c8;
+        font-family: system-ui, sans-serif;
+        transition: opacity 0.4s;
+      }
+      #splash.gone {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .splash-mark {
+        font: 900 clamp(44px, 11vw, 96px) / 1 Georgia, serif;
+        letter-spacing: 0.08em;
+        color: #ffd27a;
+        text-shadow: 0 4px 0 #4b300b, 0 10px 30px rgba(0, 0, 0, 0.6);
+      }
+      .splash-sub {
+        font-size: 17px;
+        opacity: 0.85;
+      }
+      .splash-spin {
+        width: 28px;
+        height: 28px;
+        margin-top: 18px;
+        border: 3px solid rgba(243, 230, 200, 0.25);
+        border-top-color: #ffd27a;
+        border-radius: 50%;
+        animation: splash-spin 0.9s linear infinite;
+      }
+      @keyframes splash-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="splash" aria-hidden="true">
+      <div class="splash-mark">HEXHOLD</div>
+      <div class="splash-sub">the war table of the Gnome Tavern</div>
+      <div class="splash-spin"></div>
+    </div>
     <div id="app"></div>
     <noscript>Hexhold needs JavaScript. Every page of the game is also on gnoweb.</noscript>
     <script type="module" src="/src/main.ts"></script>
