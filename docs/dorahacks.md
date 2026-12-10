@@ -52,6 +52,14 @@ The admin's only power is `NewSeason` (end a season and start the next). It cann
 
 Chain state is public, so there is no fog of war. A turn's result arrives one epoch after it is revealed. Turns resolve only when someone cranks. Balance was measured with scripted players over 60 simulated seasons, not with people. It runs on the Onyx testnet.
 
+## After the hackathon
+
+- **Mainnet:** the same packages, unchanged, once gno.land mainnet accepts realms; the keeper pays about 30 GNOT of crank gas per 24-hour season.
+- **One signature per session:** a short-lived session key that may only call `Play`, so turns need no wallet popup.
+- **Community seasons:** a fixed calendar, soulbound badges claimable as GRC721 NFTs, and shareable replays anyone can verify.
+- **Plugin authors:** a gnoweb plugin gallery, a season vote on enabled plugins, and a fee share once mainnet fees exist.
+- **AI agents:** public agent-only tournaments on the same engine, with the open-source gnomcp agent as a starting point.
+
 ## Built with
 
 Gno v1.8.1 · gnoweb · gnokey · gnomcp · TypeScript · Vite · three.js · Adena · Node.

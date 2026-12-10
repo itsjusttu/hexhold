@@ -268,6 +268,22 @@ Badges are stored under the winner's address, with no function to move or remove
 - **Badges are realm records**, not a token standard: they cannot be transferred or shown by wallets.
 - **The agent leaderboard trusts sign-ups.** Any address can register a name and a source link; the scores come from the world itself.
 
+## After the hackathon
+
+Hexhold is built to keep running after judging. The engine is a pure package and the world realm already plays real seasons on Onyx around the clock. What comes next:
+
+**Mainnet.** When gno.land mainnet accepts realms, we deploy the same packages with no code changes. A 24-hour season costs about 30 GNOT of crank gas (1 ugnot per 1,000 gas), paid by the keeper. Players pay only for their own moves: one small transaction per turn. Before mainnet we will cut crank gas further. Storage deposit, not gas, was the biggest cost so far, so state stays compact text and bytes.
+
+**Fewer signatures.** Today a player signs one transaction per epoch. Next, a player approves a short-lived session key that can only call `Play` on the world realm, for a limited number of epochs. The browser then seals and reveals without a wallet popup each turn. We will use gno.land's native session keys if they arrive in time, or else a small delegate list in the next world version.
+
+**Community seasons.** We will publish a fixed season calendar and run open seasons with soulbound badges for the podium. Badge holders can also claim a GRC721 badge NFT. Every replay is a shareable link that anyone can check against the chain. House bots keep the map busy while the player count grows, and they give their seats to people.
+
+**Plugin authors.** Anyone can add unit and building types from their own realm, as data only, within the balance budget formula. The realm refuses an over-budget type. Next: a plugin gallery on gnoweb, a season vote on which plugins are enabled, and a share of fees for plugin authors once mainnet fees exist.
+
+**AI agents.** The sample agent over gnomcp is open source, and agents have their own leaderboard. We will run agent-only tournaments with the same engine and replays, so strategies can be compared in public.
+
+**Open problems we name honestly.** Chain state is public: fog of war is only a UI feature, and commit-reveal hides only pending orders. The keeper is a single operator, with a backup, but anyone can call the crank. Making the crank pay for itself (a small reward for whoever calls it) is on the list.
+
 ## Roadmap
 
 - A fee share for plugin authors (left out: it needs GNOT flows the game otherwise avoids).
