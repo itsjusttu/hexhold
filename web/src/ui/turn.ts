@@ -1,7 +1,7 @@
 // Playing a turn back: the board animates step by step while the log fills
 // in, with speed and skip controls.
 
-import { isFight, steps, type GameEvent, type Names } from "../game/events.ts";
+import { isFight, steps, type GameEvent, type Names, type Step } from "../game/events.ts";
 import { playerColor } from "../game/rules.ts";
 import { story } from "../game/story.ts";
 import type { Board } from "../game/world.ts";
@@ -57,6 +57,9 @@ export class TurnPlayer {
   private log: TurnLog;
   follow = false; // glide the camera to each step, for big maps
   playing = false;
+  // onFight shows a fight while the map plays it; the step waits for both.
+  onFight: ((step: Step, speed: number) => Promise<void>) | null = null;
+  onSkip: () => void = () => {};
 
   constructor(board: BoardHost, log: TurnLog) {
     this.board = board;
@@ -80,7 +83,7 @@ export class TurnPlayer {
       else if (close) view.overview();
       else if (this.follow && step.tile >= 0) view.focus(step.tile);
       close = fight;
-      await view.play(step);
+      await Promise.all([view.play(step), fight && this.onFight && !view.instant ? this.onFight(step, view.speed) : null]);
       this.board.track(step.after);
     }
     this.board.view.overview();
@@ -90,7 +93,9 @@ export class TurnPlayer {
   }
 
   skip(): void {
-    if (this.playing) this.board.view.instant = true;
+    if (!this.playing) return;
+    this.board.view.instant = true;
+    this.onSkip();
   }
 
   // controls are the speed and skip buttons for a turn being played.

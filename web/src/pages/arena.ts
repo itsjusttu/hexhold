@@ -7,16 +7,21 @@
 import { arena, type ArenaTurn } from "../chain/realms.ts";
 import { call, hasWallet, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
-import { chosenFaction, emblem, seating } from "../game/factions.ts";
+import { isFight, type GameEvent, type Step } from "../game/events.ts";
+import { chosenFaction, emblem, guards, seating } from "../game/factions.ts";
 import { grid } from "../game/hex.ts";
 import { format, joinMoves, parse, splitMoves } from "../game/orders.ts";
 import { Building, setSeatColors } from "../game/rules.ts";
+import { addSummary, emptySummary, summarize, type TurnSummary } from "../game/summary.ts";
 import { decodeHex, type Board } from "../game/world.ts";
 import { CommandBar } from "../ui/bar.ts";
 import { BoardHost } from "../ui/board.ts";
+import { Coach } from "../ui/coach.ts";
+import { fightCard } from "../ui/fightcard.ts";
 import { external, h, replace, toast } from "../ui/dom.ts";
-import { icon } from "../ui/icons.ts";
+import { icon, unitIcons } from "../ui/icons.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
+import { resultScreen } from "../ui/result.ts";
 import { sfx } from "../ui/sfx.ts";
 import { TurnLog, TurnPlayer } from "../ui/turn.ts";
 
@@ -37,6 +42,10 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   let sim: ArenaTurn | undefined;
   let board: Board | undefined;
   let busy = false;
+  // Totals for the result screen, kept only when the battle is played from
+  // its first turn in this page.
+  let totals: TurnSummary | null = moves.length === 0 ? emptySummary() : null;
+  let turnsDone = 0; // turns ended in this page, for the tutorial
 
   const seats = seating(chosenFaction());
   setSeatColors(seats.map((f) => f.color));
@@ -91,6 +100,8 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   const count = h("span.endturn-count");
   const endButton = h("button.endturn", { onclick: () => void endTurn(), title: "End the turn" }, icon("endturn"), h("span.endturn-label", "End turn"), count);
   const status = h("div.hud-status");
+  const cards = h("div.cards");
+  const banner = h("div.turn-summary");
   bar.onSuggest = () => suggest();
 
   const stage = h(
@@ -98,6 +109,8 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     host.el,
     top,
     status,
+    cards,
+    banner,
     drawers.standings,
     drawers.log,
     h("div.hud-bottom", bar.el, endButton),
@@ -119,6 +132,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   function setBusy(on: boolean, text = ""): void {
     busy = on;
     bar.enabled = !on;
+    bar.el.classList.toggle("off", on);
     endButton.disabled = on || !!sim?.over;
     say(on ? text : null, on);
   }
@@ -128,7 +142,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     const me = sim.players.find((p) => p.player === you);
     const income = board.players[you - 1]?.income ?? 0;
     replace(goldChip, icon("gold"), h("b", String(bar.gold)), income ? h("span.plus", `+${income}`) : null);
-    replace(turnChip, icon("turn"), h("b", sim.over ? "end" : `${sim.turn + 1}/${sim.turns}`));
+    showTurn(sim);
     replace(scoreChip, icon("score"), h("b", String(me?.score ?? 0)));
     replace(rankChip, icon("rank"), h("b", places[sim.rank] ?? "–"));
     replace(count, bar.orders.length ? String(bar.orders.length) : "");
@@ -149,6 +163,71 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       ),
     );
   }
+
+  // showTurn moves the turn counter on as soon as a result arrives, before
+  // the turn has played on the map.
+  function showTurn(t: ArenaTurn): void {
+    replace(turnChip, icon("turn"), h("b", t.over ? "end" : `${t.turn + 1}/${t.turns}`));
+  }
+
+  // ---- turn results ----
+
+  // A fight card waits its time, or less if the person skips.
+  let skipWait: (() => void) | null = null;
+  const wait = (ms: number) =>
+    new Promise<void>((ok) => {
+      const done = () => {
+        clearTimeout(timer);
+        skipWait = null;
+        ok();
+      };
+      const timer = setTimeout(done, ms);
+      skipWait = done;
+    });
+  player.onSkip = () => {
+    skipWait?.();
+    replace(cards);
+  };
+  player.onFight = async (step: Step, speed: number) => {
+    for (const ev of step.events) {
+      if (!isFight(ev) || !ev.sides?.some((side) => side.player === you)) continue;
+      const card = fightCard(ev, { me: you, names, faction: (p) => seats[p - 1], board: step.before, speed });
+      replace(cards, card.el);
+      sfx("fight");
+      await wait(card.ms);
+      card.el.classList.add("out");
+      await wait(220 / speed);
+      card.el.remove();
+    }
+  };
+
+  // showSummary tells what the turn meant for the player, in one line.
+  function showSummary(turn: number, t: TurnSummary): void {
+    const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+    const parts: string[] = [];
+    if (t.taken) parts.push(`took ${plural(t.taken, "hex", "hexes")}`);
+    if (t.lost) parts.push(`lost ${plural(t.lost, "hex", "hexes")}`);
+    if (t.won + t.beaten) parts.push(`won ${t.won} of ${plural(t.won + t.beaten, "fight")}`);
+    if (t.recruited) parts.push(`trained ${t.recruited}`);
+    if (t.built) parts.push(`built ${plural(t.built, "building")}`);
+    if (t.rejected) parts.push(`${plural(t.rejected, "order")} refused`);
+    const line = parts.length ? `You ${parts.join(", ")}.` : "A quiet turn for you.";
+    const chip = (name: Parameters<typeof icon>[0], v: number, title: string) =>
+      v ? h("span.sum-chip", { class: v > 0 ? "up" : "down", title }, icon(name), `${v > 0 ? "+" : ""}${v}`) : null;
+    replace(
+      banner,
+      h("b.sum-title", `Turn ${turn}`),
+      h("span.sum-line", line),
+      h("span.sum-chips", chip("score", t.score, "Score this turn"), chip("plain", t.taken - t.lost, "Hexes"), chip("gold", t.gold, "Gold"), t.fallen ? h("span.sum-chip.down", { title: "Troops lost" }, icon(unitIcons[0]), `−${t.fallen}`) : null),
+    );
+    banner.classList.remove("on");
+    void banner.offsetWidth;
+    banner.classList.add("on");
+    clearTimeout(bannerTimer);
+    bannerTimer = window.setTimeout(() => banner.classList.remove("on"), 5200);
+  }
+  let bannerTimer = 0;
+  banner.addEventListener("click", () => banner.classList.remove("on"));
 
   function copyLink(): void {
     void navigator.clipboard?.writeText(location.href.split("#")[0] + url());
@@ -204,14 +283,47 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       if (next.before && moves.length) {
         replace(lastTurn, h("button.chip", { onclick: () => void watchLast(next) }, `▶ Watch turn ${moves.length}`));
       }
-      if (!moves.length && !localStorage.getItem("hexhold:intro")) {
-        localStorage.setItem("hexhold:intro", "1");
-        openHowTo();
-      }
+      if (!moves.length && !localStorage.getItem("hexhold:tutorial")) tutorial(first);
     } catch (err) {
       setBusy(false);
       say(`Could not load the battle: ${(err as Error).message}`);
     }
+  }
+
+  // tutorial walks a first battle through one turn with coach marks.
+  function tutorial(start: Board): void {
+    const keep = start.tiles.findIndex((t) => t.owner === you && t.building === Building.Keep);
+    if (keep < 0) return;
+    const onMap = (tile: number): [number, number] | null => {
+      const p = host.view.screenOf(tile);
+      const r = host.el.getBoundingClientRect();
+      return p ? [r.left + p[0], r.top + p[1]] : null;
+    };
+    const has = (kind: string) => bar.orders.some((o) => o.kind === kind);
+    const atKeep = () => bar.current === keep;
+    const goal = () => bar.goals(keep).find((t) => !t.foe)?.tile ?? -1;
+    const coach = new Coach(
+      [
+        { text: "These are your troops, at your keep. Tap them.", at: () => onMap(keep), done: atKeep },
+        {
+          text: "Gold hexes are where they can march. Tap one to send them.",
+          at: () => (atKeep() ? onMap(goal()) : onMap(keep)),
+          done: () => has("M"),
+        },
+        {
+          text: "Your keep trains new troops. Tap a soldier to recruit one; the coin is its price.",
+          at: () => (atKeep() ? stage.querySelector<HTMLElement>(".bar .act") : onMap(keep)),
+          done: () => has("R"),
+        },
+        { text: "Done for this turn? Everyone moves at once when you end it.", at: () => endButton, done: () => turnsDone > 0 && !busy },
+        {
+          text: "Hexes you hold score every turn; the gold ones and the crown in the middle score more. Red hexes are attacks, and they show your chance to win. 11 turns to go!",
+          at: () => null,
+        },
+      ],
+      () => localStorage.setItem("hexhold:tutorial", "done"),
+    );
+    stage.append(coach.el);
   }
 
   async function watchLast(t: ArenaTurn): Promise<void> {
@@ -243,9 +355,17 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     }
     moves = next;
     sim = result;
+    showTurn(result);
+    replace(count, "");
     say(`Turn ${moves.length}`, false, h("button.link", { onclick: () => player.skip() }, "Skip"));
     replace(lastTurn, h("button.chip", { onclick: () => void watchLast(result) }, `▶ Watch turn ${moves.length} again`));
-    await player.play(`Turn ${moves.length}`, decodeHex(result.before!), result.events, names, decodeHex(result.after));
+    const before = decodeHex(result.before!);
+    const after = decodeHex(result.after);
+    await player.play(`Turn ${moves.length}`, before, result.events, names, after);
+    const sum = summarize(result.events as GameEvent[], you, before, after);
+    if (totals) addSummary(totals, sum);
+    turnsDone++;
+    showSummary(moves.length, sum);
     settle(result);
   }
 
@@ -264,48 +384,52 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   function finished(): void {
     if (!sim) return;
     const me = sim.players.find((p) => p.player === you)!;
-    const won = me.hexes > 0 && sim.rank === 1;
-    sfx(won ? "win" : "lose");
-    const headline = me.hexes === 0 ? "Your realm has fallen" : won ? "Victory!" : `${places[sim.rank]} place`;
-    const recordBox = h("div.record");
-    const record = async () => {
-      if (!hasWallet()) {
-        replace(recordBox, h("p.muted", "Recording needs the ", external("https://adena.app", "Adena wallet"), ` on ${config.chainName}. You can still share the link: it replays this exact battle.`));
-        return;
-      }
-      replace(recordBox, h("span.spinner"), " Confirm the transaction in Adena…");
-      try {
-        const sent = await call(config.arena, "Record", [seed, joinMoves(moves)], 300_000_000);
-        const id = /\((\d+) int\)/.exec(sent.result)?.[1];
-        replace(
-          recordBox,
-          h("p.ok", id ? `Recorded as battle #${id}.` : "Recorded on chain."),
-          external(gnowebUrl(config.arena, id ? `game/${id}` : ""), id ? "See the official replay" : "See the arena on gnoweb"),
-          h("p.muted.small", `Transaction ${sent.hash}`),
-        );
-      } catch (err) {
-        replace(recordBox, h("p.error", err instanceof WalletError ? err.message : `Recording failed: ${(err as Error).message}`), recordButton());
-      }
+    const fallen = me.hexes === 0;
+    sfx(!fallen && sim.rank === 1 ? "win" : "lose");
+    const record = (box: HTMLElement): HTMLElement => {
+      const button = () => h("button.btn-wood", { onclick: () => void go() }, icon("chain"), h("span", "Record on chain"));
+      const go = async () => {
+        if (!hasWallet()) {
+          replace(box, h("p.muted", "Recording needs the ", external("https://adena.app", "Adena wallet"), ` on ${config.chainName}. The link already replays this exact battle.`));
+          return;
+        }
+        replace(box, h("span.spinner"), " Confirm the transaction in Adena…");
+        try {
+          const sent = await call(config.arena, "Record", [seed, joinMoves(moves)], 300_000_000);
+          const id = /\((\d+) int\)/.exec(sent.result)?.[1];
+          replace(
+            box,
+            h("p.ok", id ? `Recorded as battle #${id}.` : "Recorded on chain."),
+            external(gnowebUrl(config.arena, id ? `game/${id}` : ""), id ? "See the official replay" : "See the arena on gnoweb"),
+            h("p.muted.small", `Transaction ${sent.hash}`),
+          );
+        } catch (err) {
+          replace(box, h("p.error", err instanceof WalletError ? err.message : `Recording failed: ${(err as Error).message}`), button());
+        }
+      };
+      return h("div", button(), h("p.muted.small", "Optional: one testnet transaction makes this the official replay on Gno.land."));
     };
-    const recordButton = () => h("button.btn-play.small", { onclick: () => void record() }, icon("chain"), h("span", "Record on chain"));
-    recordBox.append(recordButton());
-    const close = sheet(
-      headline,
-      h(
-        "div.result-stats",
-        emblem(seats[0], 56),
-        h("span.chip-stat", icon("score"), h("b", String(me.score))),
-        h("span.chip-stat", icon("plain"), h("b", String(me.hexes))),
-        h("span.chip-stat", icon("gold"), h("b", String(me.gold))),
-      ),
-      recordBox,
-      h(
-        "div.menu-list",
-        h("button.btn-wood", { onclick: () => (close(), void watchAll()) }, icon("play"), h("span", "Watch the whole battle")),
-        h("button.btn-wood", { onclick: () => copyLink() }, icon("share"), h("span", "Copy link")),
-        h("a.btn-wood", { href: `#/arena/${randomSeed()}`, onclick: () => close() }, icon("swords"), h("span", "Play again")),
-      ),
-    );
+    const standings = [...sim.players].sort((a, b) => b.score - a.score || b.hexes - a.hexes);
+    const screen = resultScreen({
+      place: sim.rank,
+      fallen,
+      turns: sim.turns,
+      seed,
+      score: me.score,
+      hexes: me.hexes,
+      gold: me.gold,
+      totals,
+      standings,
+      me: you,
+      faction: (p) => seats[p - 1] ?? guards,
+      names,
+      link: location.href.split("#")[0] + url(),
+      map: host.view.snapshot(),
+      again: `#/arena/${randomSeed()}`,
+      record,
+      watch: () => void watchAll(),
+    });
+    stage.append(screen.el);
   }
 
   const keys = (e: KeyboardEvent) => {

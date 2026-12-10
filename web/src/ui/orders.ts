@@ -41,6 +41,11 @@ export class OrderEditor {
     this.render();
   }
 
+  // current is the hex the player has selected, or -1.
+  get current(): number {
+    return this.selected;
+  }
+
   get gold(): number {
     const p = this.board?.players[this.player - 1];
     return (p?.gold ?? 0) - this.orders.reduce((s, o) => s + cost(o, this.army), 0);
@@ -70,7 +75,7 @@ export class OrderEditor {
 
   // goals marks where the selected troops can go; a foe's hex shows the
   // battle forecast for the troops chosen to march.
-  protected goals(i: number): Target[] {
+  goals(i: number): Target[] {
     const b = this.board!;
     return this.targets(i).map((n) => {
       const t = b.tiles[n];

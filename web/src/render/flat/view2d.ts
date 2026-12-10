@@ -222,6 +222,14 @@ export class FlatView implements BoardView {
 
   anchor(): void {}
 
+  snapshot(): HTMLCanvasElement {
+    const c = document.createElement("canvas");
+    c.width = this.canvas.width;
+    c.height = this.canvas.height;
+    c.getContext("2d")!.drawImage(this.canvas, 0, 0);
+    return c;
+  }
+
   screenOf(i: number): [number, number] | null {
     return this.board && this.g && i >= 0 && i < this.board.tiles.length ? this.center(i) : null;
   }

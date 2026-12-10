@@ -49,6 +49,8 @@ export interface BoardView {
   // anchor keeps hex i in view when the map is wider than the screen: the
   // player's keep, so they start where their troops are.
   anchor(i: number): void;
+  // snapshot draws the map now and returns a copy of the picture.
+  snapshot(): HTMLCanvasElement;
   // screenOf is where hex i is drawn, in pixels from the board's top left.
   screenOf(i: number): [number, number] | null;
   onPick: (tile: number) => void;

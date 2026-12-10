@@ -837,8 +837,10 @@ export class ThreeView implements BoardView {
         this.onUnplan(k);
       });
       const label = new CSS2DObject(el);
-      const at = m.kind === "M" && m.to !== undefined ? this.roadPoint(m.tile, m.to, 0.95) : this.pos(m.tile);
-      label.position.copy(at).setY(at.y + (m.kind === "M" ? 0.7 : 1.0));
+      // A march's label sits just past the arrow's head, low, so the whole
+      // path stays in sight.
+      const at = m.kind === "M" && m.to !== undefined ? this.roadPoint(m.tile, m.to, 1.2) : this.pos(m.tile);
+      label.position.copy(at).setY(at.y + (m.kind === "M" ? 0.2 : 1.0));
       this.plan.add(label);
       this.planLabels.push(label);
     }
@@ -907,6 +909,17 @@ export class ThreeView implements BoardView {
       this.controls.target.lerpVectors(fromTarget, target, k);
       this.camera.position.copy(this.controls.target).addScaledVector(dir, fromDistance + (distance - fromDistance) * k);
     });
+  }
+
+  snapshot(): HTMLCanvasElement {
+    // Copy right after drawing: the WebGL buffer is cleared once shown.
+    this.renderer.render(this.scene, this.camera);
+    const src = this.renderer.domElement;
+    const c = document.createElement("canvas");
+    c.width = src.width;
+    c.height = src.height;
+    c.getContext("2d")!.drawImage(src, 0, 0);
+    return c;
   }
 
   anchor(i: number): void {

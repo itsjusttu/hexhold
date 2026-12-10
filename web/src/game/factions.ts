@@ -71,3 +71,13 @@ export function emblem(f: Faction, size = 48): HTMLSpanElement {
   span.title = f.name;
   return span;
 }
+
+// guards are the neutral garrisons on unclaimed hexes: a grey shield with a
+// little tower.
+export const guards: Faction = {
+  id: "guards",
+  name: "Neutral guards",
+  motto: "",
+  color: "#80776a",
+  glyph: `<path d="M8 19.5V10h1.6V8h1.4v2h2V8h1.4v2H16v9.5z"/>`,
+};
