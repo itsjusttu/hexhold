@@ -139,6 +139,7 @@ export function building(kind: number, color: THREE.Color): THREE.Group {
     case Building.Keep: {
       g.add(part(geo.box, stone, [0.5, 0.32, 0.5], [0, 0.16, 0]));
       g.add(part(geo.box, mat(palette.darkStone), [0.3, 0.5, 0.3], [0, 0.25, 0]));
+      g.add(part(geo.box, mat(palette.darkStone), [0.06, 0.15, 0.06], [0.2, 0.39, 0])); // the chimney
       g.add(paint(part(geo.cone4, roof, [0.24, 0.24, 0.24], [0, 0.62, 0], [0, Math.PI / 4, 0])));
       for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         g.add(part(geo.cyl8, stone, [0.08, 0.44, 0.08], [x * 0.25, 0.22, z * 0.25]));

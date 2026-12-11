@@ -8,6 +8,7 @@ import type { Army, Board } from "../../game/world.ts";
 import { Animator, ease } from "../anim.ts";
 import type { BoardView, Insets, PlanMark, Target } from "../view.ts";
 import { building, mat, playerColor, scenery, standard, troops } from "./models.ts";
+import { Life } from "./life.ts";
 import { ground, Land, scenery as landScenery, sideMaterial, tileHeight } from "./terrain.ts";
 import { Sea } from "./water.ts";
 
@@ -66,6 +67,8 @@ export class ThreeView implements BoardView {
   private readonly ray = new THREE.Raycaster();
   private readonly resize: ResizeObserver;
   private frame = 0;
+  private readonly life = new Life();
+  private keepsDirty = true;
 
   private g: Grid | undefined;
   private terrainKey = "";
@@ -158,7 +161,7 @@ export class ThreeView implements BoardView {
     this.sun.shadow.radius = 3;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.02;
-    this.scene.add(this.sun, this.sun.target);
+    this.scene.add(this.sun, this.sun.target, this.life.group);
     this.scene.background = skyTexture();
 
     const ring = new THREE.RingGeometry(0.8, 0.97, 6, 1, Math.PI / 2).rotateX(-Math.PI / 2);
@@ -263,6 +266,7 @@ export class ThreeView implements BoardView {
     const m = new THREE.Matrix4();
     const bottom = -1.4;
     this.hexes = [];
+    this.keepsDirty = true;
     for (let i = 0; i < n; i++) {
       const t = board.tiles[i];
       const top = tops[i];
@@ -304,6 +308,7 @@ export class ThreeView implements BoardView {
       }
     }
     this.bound = Math.sqrt(3) * board.radius * 0.8;
+    this.life.setSpan(extent);
     this.sea = new Sea(1.6 * board.radius + 1, shore);
     this.island.add(this.sea.group);
 
@@ -531,6 +536,7 @@ export class ThreeView implements BoardView {
   private setBuilding(i: number, kind: number, owner: number): void {
     const h = this.hexes[i];
     if (h.building === kind && h.house?.userData.owner === owner) return;
+    if (kind === Building.Keep || h.building === Building.Keep) this.keepsDirty = true;
     if (h.house) this.island.remove(h.house);
     h.house = undefined;
     h.building = kind;
@@ -1099,6 +1105,13 @@ export class ThreeView implements BoardView {
     this.anim.update(dt * 1000);
     this.controls.update();
     this.sea?.update(time);
+    if (this.keepsDirty) {
+      this.keepsDirty = false;
+      this.life.setKeeps(
+        this.hexes.flatMap((h) => (h.building === Building.Keep && h.house ? [{ at: h.house.position, color: playerColor(h.house.userData.owner) }] : [])),
+      );
+    }
+    this.life.update(time);
     this.island.traverse((o) => {
       if (o.userData.wave) o.rotation.y = Math.sin(time * 3 + o.id) * 0.35;
       if (o.userData.spin) o.rotation.y = time * 0.6;
@@ -1148,6 +1161,7 @@ export class ThreeView implements BoardView {
     this.anim.instant = true; // a turn still playing on this view runs to its end
     this.controls.dispose();
     this.clearIsland();
+    this.life.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.labels.domElement.remove();
