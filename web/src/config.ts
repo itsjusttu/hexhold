@@ -5,7 +5,9 @@ const env = import.meta.env;
 const owner = "g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj";
 
 export const config = {
-  rpc: env.VITE_RPC ?? "https://rpc.onyx.testnets.gno.land:443",
+  // VITE_RPC may list several nodes, comma-separated: reads fall back to the
+  // next one when a node is down. Adena is given the first.
+  rpcs: (env.VITE_RPC ?? "https://rpc.onyx.testnets.gno.land:443").split(",").map((u: string) => u.trim()).filter(Boolean),
   chainId: env.VITE_CHAIN_ID ?? "onyx-1",
   chainName: env.VITE_CHAIN_NAME ?? "Onyx testnet",
   gnoweb: env.VITE_GNOWEB ?? "https://onyx.testnets.gno.land",
@@ -13,6 +15,9 @@ export const config = {
   arena: env.VITE_ARENA ?? `gno.land/r/${owner}/hexhold/arena/v3`,
   badges: env.VITE_BADGES ?? `gno.land/r/${owner}/hexhold/badges721/v1`,
   faucet: "https://faucet.gno.land",
+  get rpc(): string {
+    return this.rpcs[0];
+  },
 };
 
 // gnowebUrl links to a realm page: gnowebUrl(config.world, "turn/3").

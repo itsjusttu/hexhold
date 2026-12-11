@@ -6,6 +6,7 @@
 // bottom, and End turn in the corner.
 
 import { arena, type ArenaTurn } from "../chain/realms.ts";
+import { ChainError } from "../chain/rpc.ts";
 import { call, hasWallet, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
 import { isFight, type GameEvent, type Step } from "../game/events.ts";
@@ -140,6 +141,12 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     if (sim?.over) replace(status, icon("crown"), h("b", "The battle is over"));
     else if (n) replace(status, icon("check"), h("b", `${n} order${n === 1 ? "" : "s"} planned`), h("small", "End the turn when you are ready"));
     else replace(status, icon("play"), h("b", "Your turn"), h("small", "Tap your troops or your keep"));
+  }
+
+  // failure words a failed Simulate: a slow testnet, or the chain's reason.
+  function failure(what: string, err: unknown): string {
+    if (err instanceof ChainError && err.network) return `Onyx testnet did not answer, so we could not ${what}.`;
+    return `Could not ${what}: ${(err as Error).message}`;
   }
 
   function setBusy(on: boolean, text = ""): void {
@@ -302,7 +309,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       if (!moves.length && !localStorage.getItem("hexhold:tutorial")) tutorial(first);
     } catch (err) {
       setBusy(false);
-      say(`Could not load the battle: ${(err as Error).message}`);
+      say(failure("load the battle", err), false, h("button.link", { onclick: () => void load() }, "Try again"));
     }
   }
 
@@ -367,7 +374,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     } catch (err) {
       setBusy(false);
       bar.render();
-      say((err as Error).message);
+      say(failure(`resolve turn ${next.length}; your orders are kept`, err), false, h("button.link", { onclick: () => void endTurn() }, "Try again"));
       return;
     }
     moves = next;

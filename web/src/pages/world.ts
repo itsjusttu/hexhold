@@ -158,7 +158,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     lastRefresh = Date.now();
     status = await world.status();
     if (status.starting) throw new NotStarted();
-    current = decodeHex(await world.state());
+    current = decodeHex(await world.state(status.resolved));
     if (watching === 0 && !busy) host.show(current);
     syncSeat();
     renderAll();
@@ -166,6 +166,12 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
       honorSeason = status.season;
       void renderHonors();
     }
+  }
+
+  // poll refreshes in the background. A failure shows as the slow-testnet
+  // banner; the next poll tries again.
+  function poll(): void {
+    refresh().catch((err) => console.warn("refresh:", (err as Error).message));
   }
 
   // syncSeat gives the person's seat its own colour, marks their keep and,
@@ -289,7 +295,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     }
     if (p === "sealed") renderAction();
     // Once the epoch is over, look for the next one every ten seconds.
-    if (left < 0 && !busy && Date.now() - lastRefresh > 10_000) void refresh();
+    if (left < 0 && !busy && Date.now() - lastRefresh > 10_000) poll();
   }
 
   function renderStats(): void {
@@ -769,7 +775,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   void readBalance();
   const clockTimer = window.setInterval(tick, 1000);
   const pollTimer = window.setInterval(() => {
-    if (alive && !busy && !sending) void refresh();
+    if (alive && !busy && !sending) poll();
   }, 20_000);
 
   const keys = (e: KeyboardEvent) => {

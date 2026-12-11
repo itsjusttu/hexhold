@@ -2191,3 +2191,34 @@ button.chip-stat {
   background: radial-gradient(ellipse 75% 70% at 50% 48%, transparent 60%, rgba(18, 17, 15, 0.34) 100%);
   pointer-events: none;
 }
+/* Shown while the testnet's nodes are slow or down. */
+.net-banner {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  top: 80px;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--stone);
+  border: 1px solid var(--edge);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+  color: var(--parch);
+  font: 600 14px system-ui, sans-serif;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.net-banner.slow,
+.net-banner.down {
+  display: flex;
+}
+.net-banner.down {
+  border-color: var(--bad);
+}
+.net-banner .spinner {
+  width: 14px;
+  height: 14px;
+}
