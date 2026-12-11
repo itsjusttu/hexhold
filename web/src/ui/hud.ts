@@ -4,37 +4,42 @@
 
 import { h, replace } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
-import { setSound, sfx, soundOn } from "./sfx.ts";
+import { musicOn, setMusic, setSound, sfx, soundOn } from "./sfx.ts";
 
 export function hudTop(menu: () => void, stats: (HTMLElement | null)[], status: HTMLElement, ...right: HTMLElement[]): HTMLElement {
   return h(
     "header.hud-top",
-    h("div.hud-left", h("button.iconbtn", { onclick: menu, title: "Menu", "aria-label": "Menu" }, icon("menu")), soundButton()),
+    h("div.hud-left", h("button.iconbtn", { onclick: menu, title: "Menu", "aria-label": "Menu" }, icon("menu")), soundButton(), musicButton()),
     h("div.hud-center", h("div.hud-stats", ...stats), status),
     h("div.hud-right", ...right),
   );
 }
 
-// soundButton turns sound on and off, and follows the choice made elsewhere.
-function soundButton(): HTMLElement {
+// switchButton turns sound or music on and off, and follows the choice made
+// elsewhere (Settings).
+function switchButton(what: string, get: () => boolean, set: (on: boolean) => void, on: IconName, off: IconName): HTMLElement {
   const b = h("button.iconbtn.sound-btn");
   const draw = () => {
     if (!b.isConnected && b.dataset.shown) return window.removeEventListener("hexhold:sound", draw);
     if (b.isConnected) b.dataset.shown = "1";
-    const on = soundOn();
-    replace(b, icon(on ? "sound" : "mute"));
-    b.title = on ? "Sound on" : "Sound off";
+    const now = get();
+    replace(b, icon(now ? on : off));
+    b.title = `${what} ${now ? "on" : "off"}`;
     b.setAttribute("aria-label", b.title);
-    b.classList.toggle("off", !on);
+    b.setAttribute("aria-pressed", String(now));
+    b.classList.toggle("off", !now);
   };
   b.onclick = () => {
-    setSound(!soundOn());
+    set(!get());
     sfx("tap");
   };
   window.addEventListener("hexhold:sound", draw);
   draw();
   return b;
 }
+
+const soundButton = () => switchButton("Sound", soundOn, setSound, "sound", "mute");
+const musicButton = () => switchButton("Music", musicOn, setMusic, "music", "nomusic");
 
 interface RailActions {
   home: () => void;

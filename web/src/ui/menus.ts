@@ -4,7 +4,7 @@ import { classes } from "../game/rules.ts";
 import { setViewPreference, viewPreference } from "./board.ts";
 import { h } from "./dom.ts";
 import { icon, unitIcons } from "./icons.ts";
-import { setSound, sfx, soundOn } from "./sfx.ts";
+import { musicOn, setMusic, setSound, sfx, soundOn } from "./sfx.ts";
 import { webglAvailable } from "../render/view.ts";
 
 // sheet opens a modal card; it closes on the × button, Escape or a click
@@ -46,6 +46,10 @@ export function openSettings(): void {
     "Settings",
     toggle("Sound", [{ value: "on", text: "On", icon: "sound" }, { value: "off", text: "Off", icon: "mute" }], soundOn() ? "on" : "off", (v) => {
       setSound(v === "on");
+      sfx("tap");
+    }),
+    toggle("Music", [{ value: "on", text: "On", icon: "music" }, { value: "off", text: "Off", icon: "nomusic" }], musicOn() ? "on" : "off", (v) => {
+      setMusic(v === "on");
       sfx("tap");
     }),
     view,
