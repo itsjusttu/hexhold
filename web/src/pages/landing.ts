@@ -6,12 +6,13 @@ import { arena, nextEpoch, world, type WorldStatus } from "../chain/realms.ts";
 import { config } from "../config.ts";
 import { isFight, Kind, type GameEvent } from "../game/events.ts";
 import { joinMoves } from "../game/orders.ts";
+import { seasonForSeed, seasonOf } from "../game/seasons.ts";
 import { decodeHex } from "../game/world.ts";
 import { BoardHost } from "../ui/board.ts";
 import { clock, h, replace } from "../ui/dom.ts";
 import { icon } from "../ui/icons.ts";
 import { openHowTo, openSettings } from "../ui/menus.ts";
-import { sfx } from "../ui/sfx.ts";
+import { setMapSounds, sfx } from "../ui/sfx.ts";
 import { TurnLog, TurnPlayer } from "../ui/turn.ts";
 
 function summary(events: GameEvent[]): string {
@@ -34,6 +35,7 @@ export function wordmark(): HTMLElement {
 export async function landingPage(root: HTMLElement): Promise<() => void> {
   const host = await BoardHost.create();
   host.view.setAutoRotate(true);
+  setMapSounds(false); // the replay behind the title plays in silence
   const log = new TurnLog("");
   const player = new TurnPlayer(host, log);
   const live = h("div.live-chip");
@@ -76,6 +78,7 @@ export async function landingPage(root: HTMLElement): Promise<() => void> {
     showStatus(s);
     const names = (p: number) => s.players[p - 1]?.name ?? (p === 0 ? "Neutral guards" : `Player ${p}`);
     host.setNames(names);
+    host.season(seasonOf(Math.max(1, s.resolved), s.turns));
     if (s.resolved === 0) {
       host.show(decodeHex(await world.state()));
       replace(caption, `Season ${s.season} has just begun.`);
@@ -106,6 +109,7 @@ export async function landingPage(root: HTMLElement): Promise<() => void> {
     host.setNames(names);
     while (alive) {
       const seed = "showcase";
+      host.season(seasonForSeed(seed));
       const moves: string[] = [];
       let turn = await arena.simulate(seed, "");
       host.show(decodeHex(turn.after));
@@ -139,5 +143,6 @@ export async function landingPage(root: HTMLElement): Promise<() => void> {
     clearInterval(timer);
     player.skip();
     host.dispose();
+    setMapSounds(true);
   };
 }

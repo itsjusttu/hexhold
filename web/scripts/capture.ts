@@ -12,7 +12,7 @@ import { Rpc, quote } from "../src/chain/rpc.ts";
 const owner = "g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj";
 const arena = process.env.HEXHOLD_ARENA ?? `gno.land/r/${owner}/hexhold/arena/v3`;
 const world = process.env.HEXHOLD_WORLD ?? `gno.land/r/${owner}/hexhold/world/v5`;
-const rpc = new Rpc(process.argv[2] ?? "http://127.0.0.1:36657");
+const rpc = new Rpc((process.argv[2] ?? "http://127.0.0.1:36657").split(","));
 
 interface Sim {
   over: boolean;

@@ -9,13 +9,15 @@ export type Units = [number, number, number];
 
 export const maxOrders = 8;
 
-export const terrains = [
-  { name: "Plain", note: "1 score, 2 gold a turn" },
-  { name: "Forest", note: "defenders +25%" },
-  { name: "Hill", note: "defenders +50%" },
+// What each terrain gives its owner a turn (score, gold) and its defenders
+// (defense, in per cent).
+export const terrains: { name: string; note: string; score?: number; gold?: number; defense?: number }[] = [
+  { name: "Plain", note: "1 score, 2 gold a turn", score: 1, gold: 2 },
+  { name: "Forest", note: "defenders +25%", defense: 25 },
+  { name: "Hill", note: "defenders +50%", defense: 50 },
   { name: "Mountain", note: "cannot be crossed" },
-  { name: "Gold", note: "2 score, 10 gold a turn" },
-  { name: "Crown", note: "10 score a turn" },
+  { name: "Gold", note: "2 score, 10 gold a turn", score: 2, gold: 10 },
+  { name: "Crown", note: "10 score a turn", score: 10 },
 ];
 
 export const classes = [
@@ -84,24 +86,37 @@ export function addRules(r: RulesJson): void {
 
 export const total = (u: Units): number => u[0] + u[1] + u[2];
 
-// playerHue matches PlayerColor in gno/p/view: hsl((p*137+83) % 360, 65%, 48%).
-export const playerHue = (p: number): number => (p * 137 + 83) % 360;
-export const playerColor = (p: number): string =>
-  p === 0 ? "hsl(30, 8%, 52%)" : (colorOverride[p] ?? `hsl(${seatHue(p)}, 65%, 48%)`);
-
-// On the shared map the person's own seat gets a blue that no other seat
-// comes near: the other hues are squeezed into the rest of the wheel.
-const myHue = 212;
+// Seat colours: muted, earthy and still told apart at a glance. gnoweb draws
+// its SVG map with its own hues (PlayerColor in gno/p/view).
+export const seatPalette = [
+  "#b0503a", // brick red
+  "#6f8f3d", // moss green
+  "#4f7396", // steel blue
+  "#a87a3c", // bronze
+  "#67717d", // slate
+  "#81507b", // plum
+  "#3f8a84", // teal
+  "#b59a45", // ochre
+  "#8e5a3a", // rust
+  "#4d7a58", // pine
+  "#a0688c", // heather
+  "#6c5c9c", // dusk
+];
+// The person's own seat is a bright cobalt that no other seat uses: steel
+// blue leaves the palette while they play.
+export const myColor = "#2f86f0";
 let mySeat = 0;
 export function setMySeat(p: number): boolean {
   const changed = p !== mySeat;
   mySeat = p;
   return changed;
 }
-export const seatHue = (p: number): number => {
-  if (!mySeat) return playerHue(p);
-  if (p === mySeat) return myHue;
-  return (playerHue(p) * (290 / 360) + myHue + 35) % 360;
+export const playerColor = (p: number): string => {
+  if (p === 0) return "#857c70";
+  if (colorOverride[p]) return colorOverride[p];
+  if (mySeat && p === mySeat) return myColor;
+  const list = mySeat ? seatPalette.filter((_, k) => k !== 2) : seatPalette;
+  return list[(p - 1) % list.length];
 };
 
 // A quick battle paints its seats in the factions' colours; setSeatColors(null)

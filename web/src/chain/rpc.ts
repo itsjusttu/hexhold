@@ -3,38 +3,97 @@
 export class ChainError extends Error {
   // missing is set when the realm or package is not live on this chain.
   readonly missing: boolean;
+  // network is set when no node answered: the chain itself may be fine.
+  readonly network: boolean;
 
-  constructor(message: string, missing = false) {
+  constructor(message: string, missing = false, network = false) {
     super(message);
     this.missing = missing;
+    this.network = network;
   }
 }
 
-export class Rpc {
-  readonly url: string;
+// How the nodes are answering: "slow" while a read is being retried, "down"
+// when every try failed. Pages show a banner for both.
+export type Health = "ok" | "slow" | "down";
+const listeners = new Set<(h: Health) => void>();
+let health: Health = "ok";
 
-  constructor(url: string) {
-    this.url = url;
+export function onHealth(cb: (h: Health) => void): () => void {
+  listeners.add(cb);
+  cb(health);
+  return () => listeners.delete(cb);
+}
+
+export function setHealth(h: Health): void {
+  if (h === health) return;
+  health = h;
+  for (const cb of listeners) cb(h);
+}
+
+const tries = 4; // per read, spread over the nodes
+const timeoutMs = 25_000; // an arena Simulate can take a while on a busy node
+export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Retry marks a failure worth another try: the node, not the query, failed.
+class Retry extends Error {}
+
+export class Rpc {
+  readonly urls: string[];
+  private next = 0; // the node that answered last
+
+  constructor(urls: string[]) {
+    this.urls = urls;
   }
 
-  // query runs an ABCI query and returns its data as text.
+  // query runs an ABCI query and returns its data as text. A node that is
+  // down, times out or answers 5xx is tried again, with growing waits, and
+  // the next node in the list gets its turn.
   async query(path: string, data: string): Promise<string> {
-    const res = await fetch(this.url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        id: 1,
-        method: "abci_query",
-        params: { path, data: toBase64(data) },
-      }),
-    });
+    let last = "";
+    for (let k = 0; k < tries; k++) {
+      if (k > 0) {
+        setHealth("slow");
+        await pause(1000 * 2 ** (k - 1));
+      }
+      const url = this.urls[(this.next + k) % this.urls.length];
+      try {
+        const out = await this.once(url, path, data);
+        this.next = this.urls.indexOf(url);
+        setHealth("ok");
+        return out;
+      } catch (err) {
+        if (!(err instanceof Retry)) {
+          setHealth("ok"); // the node answered; the query itself failed
+          throw err;
+        }
+        last = err.message;
+      }
+    }
+    setHealth("down");
+    throw new ChainError(`The testnet is not answering (${last}). Try again in a minute.`, false, true);
+  }
+
+  private async once(url: string, path: string, data: string): Promise<string> {
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query", params: { path, data: toBase64(data) } }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (err) {
+      throw new Retry((err as Error).name === "TimeoutError" ? "timed out" : "no connection");
+    }
+    if (res.status >= 500 || res.status === 429) throw new Retry(`HTTP ${res.status}`);
     if (!res.ok) throw new ChainError(`The node answered HTTP ${res.status}`);
-    const body = await res.json();
-    const out = body.result?.response?.ResponseBase;
-    if (!out) throw new ChainError(body.error?.message ?? "The node sent no answer");
+    const body = await res.json().catch(() => null);
+    const out = body?.result?.response?.ResponseBase;
+    if (!out) throw new Retry(body?.error?.message ?? body?.error?.data ?? "no answer");
     if (out.Error) {
       const log: string = out.Log ?? "";
+      if (/deadline exceeded|timeout/i.test(log)) throw new Retry("node timeout");
       throw new ChainError(cleanLog(log) || "The query failed", /package not found/.test(log));
     }
     return fromBase64(out.Data ?? "");

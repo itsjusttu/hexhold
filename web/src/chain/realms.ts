@@ -3,9 +3,11 @@
 import { config } from "../config.ts";
 import type { GameEvent } from "../game/events.ts";
 import type { RulesJson } from "../game/rules.ts";
-import { Rpc, quote } from "./rpc.ts";
+import { decodeHex } from "../game/world.ts";
+import { lag } from "./fresh.ts";
+import { pause, quote, Rpc, setHealth } from "./rpc.ts";
 
-export const rpc = new Rpc(config.rpc);
+export const rpc = new Rpc(config.rpcs);
 
 export interface WorldPlayer {
   player: number;
@@ -63,12 +65,42 @@ export interface PastSeason {
 // A badge is [season, rank, score].
 export type Badge = [season: number, rank: number, score: number];
 
+// The newest world status seen, so a lagging node cannot take the map back.
+let seen: WorldStatus | null = null;
+
+async function freshStatus(): Promise<WorldStatus> {
+  let s = await rpc.json<WorldStatus>(config.world, "Status()");
+  for (let k = 0; ; k++) {
+    const why = lag(s, seen, Date.now() / 1000);
+    if (!why) return (seen = s);
+    console.warn(`stale node: ${why}`);
+    if (k === 2) break;
+    setHealth("slow");
+    await pause(1500 * 2 ** k);
+    s = await rpc.json<WorldStatus>(config.world, "Status()");
+  }
+  // Still behind: keep what was seen; with nothing seen, take what there is.
+  return seen ?? (seen = s);
+}
+
+// freshState reads the map, asking again while it is older than the status.
+async function freshState(epoch: number): Promise<string> {
+  let hex = await rpc.eval(config.world, "State()");
+  for (let k = 0; k < 2 && decodeHex(hex).epoch < epoch; k++) {
+    setHealth("slow");
+    await pause(1500 * 2 ** k);
+    hex = await rpc.eval(config.world, "State()");
+  }
+  return hex;
+}
+
 export const world = {
-  status: () => rpc.json<WorldStatus>(config.world, "Status()"),
+  status: freshStatus,
   history: () => rpc.json<PastSeason[]>(config.world, "History()"),
   rules: () => rpc.json<RulesJson>(config.world, "Rules()"),
   badges: (addr: string) => rpc.json<Badge[]>(config.world, `Badges(${quote(addr)})`),
-  state: () => rpc.eval(config.world, "State()"),
+  // state returns the map, no older than the given resolved turn.
+  state: (resolved = 0) => freshState(resolved),
   replay: (turn: number) => rpc.json<WorldReplay>(config.world, `Replay(${turn})`),
 };
 

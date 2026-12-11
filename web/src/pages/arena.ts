@@ -1,16 +1,19 @@
 // Quick mode: one person against three house bots, twelve turns. Every turn
 // is a free query (arena Simulate); one transaction records the battle.
 //
-// The screen is a game HUD over the map: a slim top bar, drawers for the
-// standings and the turn log, a bottom bar for the tapped hex, and End turn.
+// The screen is a game HUD over the map: a top bar with the stats and the
+// turn status, a rail of drawers on the right, a bar for the tapped hex at the
+// bottom, and End turn in the corner.
 
 import { arena, type ArenaTurn } from "../chain/realms.ts";
+import { ChainError } from "../chain/rpc.ts";
 import { call, hasWallet, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
 import { isFight, type GameEvent, type Step } from "../game/events.ts";
 import { chosenFaction, emblem, guards, seating } from "../game/factions.ts";
 import { grid } from "../game/hex.ts";
 import { format, joinMoves, parse, splitMoves } from "../game/orders.ts";
+import { seasonForSeed, seasonNames } from "../game/seasons.ts";
 import { Building, setSeatColors } from "../game/rules.ts";
 import { addSummary, emptySummary, summarize, type TurnSummary } from "../game/summary.ts";
 import { decodeHex, type Board } from "../game/world.ts";
@@ -20,6 +23,7 @@ import { Coach } from "../ui/coach.ts";
 import { fightCard } from "../ui/fightcard.ts";
 import { external, h, replace, toast } from "../ui/dom.ts";
 import { icon, unitIcons } from "../ui/icons.ts";
+import { hudTop, rail, trackTop } from "../ui/hud.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
 import { resultScreen } from "../ui/result.ts";
 import { sfx } from "../ui/sfx.ts";
@@ -52,6 +56,8 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   const names = (p: number) => (p === you ? "You" : p === 0 ? "Neutral guards" : (seats[p - 1]?.name.split(" ")[0] ?? `Bot ${p}`));
 
   const host = await BoardHost.create();
+  const time = seasonForSeed(seed);
+  host.season(time);
   host.setNames(names);
   const log = new TurnLog("Your turns will be told here.");
   log.me = you;
@@ -67,19 +73,22 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
 
   // Top bar.
   const goldChip = h("span.chip-stat", { title: "Gold left this turn" });
-  const turnChip = h("span.chip-stat", { title: "Turn" });
+  const turnChip = h("span.chip-stat", { title: `Turn · ${seasonNames[time]} on this map` });
   const scoreChip = h("span.chip-stat", { title: "Your score" });
   const rankChip = h("span.chip-stat", { title: "Your place" });
-  const top = h(
-    "header.hud-top",
-    h("button.iconbtn", { onclick: () => pause(), title: "Menu", "aria-label": "Menu" }, icon("menu")),
-    h("div.hud-stats", emblem(seats[0], 30), goldChip, turnChip, scoreChip, rankChip),
-    h(
-      "div.hud-right",
-      h("button.iconbtn", { onclick: () => drawer("standings"), title: "Standings", "aria-label": "Standings" }, icon("rank")),
-      h("button.iconbtn", { onclick: () => drawer("log"), title: "Turn log", "aria-label": "Turn log" }, icon("log")),
-    ),
-  );
+  const status = h("div.hud-status");
+  const top = hudTop(() => pause(), [emblem(seats[0], 30), goldChip, turnChip, scoreChip, rankChip], status);
+  const side = rail({
+    home: () => {
+      const keep = board?.tiles.findIndex((t) => t.owner === you && t.building === Building.Keep) ?? -1;
+      if (keep >= 0) host.view.flyTo(keep);
+    },
+    standings: () => drawer("standings"),
+    log: () => drawer("log"),
+    logLabel: "Turn log",
+    pacts: () => toast("Treaties are part of the season world."),
+  });
+  side.pacts.classList.add("off");
 
   // Drawers.
   const standings = h("div.standings");
@@ -100,7 +109,6 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   // Bottom: the contextual bar and End turn.
   const count = h("span.endturn-count");
   const endButton = h("button.endturn", { onclick: () => void endTurn(), title: "End the turn" }, icon("endturn"), h("span.endturn-label", "End turn"), count);
-  const status = h("div.hud-status");
   const cards = h("div.cards");
   const banner = h("div.turn-summary");
   bar.onSuggest = () => suggest();
@@ -109,25 +117,45 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     "section.screen.game",
     host.el,
     top,
-    status,
+    side.el,
     cards,
     banner,
     drawers.standings,
     drawers.log,
-    h("div.hud-bottom", bar.el, endButton),
+    h("div.hud-bottom", bar.el, h("div.hud-act", bar.tools, endButton)),
   );
   replace(root, stage);
   host.dock(true);
-  host.cover(top);
+  host.cover(top, side.el);
+  trackTop(stage, top);
   host.reserve({ bottom: matchMedia("(max-width: 520px)").matches ? 150 : 104 });
 
   function url(): string {
     return moves.length ? `#/arena/${seed}/${joinMoves(moves)}` : `#/arena/${seed}`;
   }
 
+  // say puts a line in the top bar; with no text it tells what to do next.
   function say(text: string | null, spin = false, action?: HTMLElement): void {
-    replace(status, spin ? h("span.spinner") : null, text, action);
-    status.classList.toggle("on", !!text);
+    status.title = "";
+    if (text) {
+      replace(status, spin ? h("span.spinner") : null, h("b", text), action);
+      return;
+    }
+    const n = bar.orders.length;
+    if (sim?.over) replace(status, icon("crown"), h("b", "The battle is over"));
+    else if (n) {
+      status.title = "End the turn when you are ready";
+      replace(status, icon("check"), h("b", `${n} order${n === 1 ? "" : "s"} planned`));
+    } else {
+      status.title = "Tap your troops or your keep";
+      replace(status, icon("play"), h("b", "Your turn"));
+    }
+  }
+
+  // failure words a failed Simulate: a slow testnet, or the chain's reason.
+  function failure(what: string, err: unknown): string {
+    if (err instanceof ChainError && err.network) return `Onyx testnet did not answer, so we could not ${what}.`;
+    return `Could not ${what}: ${(err as Error).message}`;
   }
 
   function setBusy(on: boolean, text = ""): void {
@@ -147,6 +175,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     replace(scoreChip, icon("score"), h("b", String(me?.score ?? 0)));
     replace(rankChip, icon("rank"), h("b", places[sim.rank] ?? "–"));
     replace(count, bar.orders.length ? String(bar.orders.length) : "");
+    if (!busy) say(null);
     const rows = [...sim.players].sort((a, b) => b.score - a.score || b.hexes - a.hexes);
     replace(
       standings,
@@ -168,7 +197,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   // showTurn moves the turn counter on as soon as a result arrives, before
   // the turn has played on the map.
   function showTurn(t: ArenaTurn): void {
-    replace(turnChip, icon("turn"), h("b", t.over ? "end" : `${t.turn + 1}/${t.turns}`));
+    replace(turnChip, icon("turn"), h("b", t.over ? "end" : `${t.turn + 1}/${t.turns}`), icon(time));
   }
 
   // ---- turn results ----
@@ -194,7 +223,6 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       if (!isFight(ev) || !ev.sides?.some((side) => side.player === you)) continue;
       const card = fightCard(ev, { me: you, names, faction: (p) => seats[p - 1], board: step.before, speed });
       replace(cards, card.el);
-      sfx("fight");
       await wait(card.ms);
       card.el.classList.add("out");
       await wait(220 / speed);
@@ -289,7 +317,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       if (!moves.length && !localStorage.getItem("hexhold:tutorial")) tutorial(first);
     } catch (err) {
       setBusy(false);
-      say(`Could not load the battle: ${(err as Error).message}`);
+      say(failure("load the battle", err), false, h("button.link", { onclick: () => void load() }, "Try again"));
     }
   }
 
@@ -354,7 +382,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     } catch (err) {
       setBusy(false);
       bar.render();
-      say((err as Error).message);
+      say(failure(`resolve turn ${next.length}; your orders are kept`, err), false, h("button.link", { onclick: () => void endTurn() }, "Try again"));
       return;
     }
     moves = next;

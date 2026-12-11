@@ -1,7 +1,7 @@
 // The season world on the game HUD: the live map shared by every player, a
-// status chip that says what to do now (seal, wait for the reveal, results),
-// the bottom bar for orders, and drawers for the standings, the replays and
-// treaties. Orders are hashed in the browser and kept here until they are
+// status line in the top bar that says what to do now (seal, wait for the
+// reveal, results), one main button for it, the bottom bar for orders, and
+// drawers for the standings, the replays and treaties. Orders are hashed in the browser and kept here until they are
 // revealed in the next epoch.
 
 import { commitment, newSalt } from "../chain/commit.ts";
@@ -11,12 +11,15 @@ import { address, call, connect, hasWallet, onAccount, WalletError } from "../ch
 import { config, gnowebUrl } from "../config.ts";
 import { partner, relations } from "../game/diplomacy.ts";
 import { format } from "../game/orders.ts";
+import { seasonNames, seasonOf } from "../game/seasons.ts";
 import { addRules, basicArmy, Building, classes, playerColor, setMySeat, unitTypes, type Units } from "../game/rules.ts";
 import { decodeHex, type Board } from "../game/world.ts";
 import { CommandBar } from "../ui/bar.ts";
 import { BoardHost } from "../ui/board.ts";
 import { clock, dot, external, h, replace, toast } from "../ui/dom.ts";
 import { icon, type IconName } from "../ui/icons.ts";
+import { hudTop, rail, trackTop } from "../ui/hud.ts";
+import { sfx } from "../ui/sfx.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
 import { TurnLog, TurnPlayer } from "../ui/turn.ts";
 
@@ -78,21 +81,16 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   const rankChip = h("span.chip-stat", { title: "Your place" });
   const seatChip = h("span.chip-stat.seat-chip");
   const walletButton = h("button.chip-stat.wallet-chip", { onclick: () => void connectWallet() });
-  const pactButton = h("button.iconbtn", { onclick: () => drawer("pacts"), title: "Treaties", "aria-label": "Treaties" }, icon("pact"));
-  const homeButton = h("button.iconbtn.home-btn", { onclick: () => flyHome(), title: "My realm", "aria-label": "My realm", hidden: true }, icon("keep"));
-  const top = h(
-    "header.hud-top",
-    h("button.iconbtn", { onclick: () => pause(), title: "Menu", "aria-label": "Menu" }, icon("menu")),
-    h("div.hud-stats", seatChip, goldChip, turnChip, scoreChip, rankChip),
-    h(
-      "div.hud-right",
-      walletButton,
-      homeButton,
-      h("button.iconbtn", { onclick: () => drawer("standings"), title: "Standings", "aria-label": "Standings" }, icon("rank")),
-      h("button.iconbtn", { onclick: () => drawer("replays"), title: "Replays", "aria-label": "Replays" }, icon("log")),
-      pactButton,
-    ),
-  );
+  const setupChip = h("button.chip-stat.setup-chip", { onclick: () => showSetup(true), title: "Steps to play" });
+  const statusLine = h("div.hud-status");
+  const top = hudTop(() => pause(), [seatChip, goldChip, turnChip, scoreChip, rankChip], statusLine, setupChip, walletButton);
+  const side = rail({
+    home: () => flyHome(),
+    standings: () => drawer("standings"),
+    log: () => drawer("replays"),
+    logLabel: "Replays",
+    pacts: () => drawer("pacts"),
+  });
 
   const standings = h("div.standings");
   const honors = h("div.honors");
@@ -111,28 +109,26 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     for (const [k, el] of Object.entries(drawers)) el.classList.toggle("open", k === open);
   }
 
-  const chip = h("div.world-chip");
-  const slot = h("div.world-slot");
+  const extra = h("div.hud-extra"); // beside the main button: Undo, or the army picker
   const action = h("button.endturn", { onclick: () => void act() });
+  const setup = h("div.setup-card");
 
   const stage = h(
     "section.screen.game.world",
     host.el,
     top,
-    chip,
+    side.el,
+    setup,
     drawers.standings,
     drawers.replays,
     drawers.pacts,
-    h("div.hud-bottom", slot, action),
+    h("div.hud-bottom", bar.el, h("div.hud-act", extra, action)),
   );
   replace(root, stage);
-  host.cover(top);
-  const minBottom = matchMedia("(max-width: 520px)").matches ? 150 : 104;
-  host.reserve({ bottom: minBottom });
+  host.cover(top, side.el);
+  host.reserve({ bottom: matchMedia("(max-width: 520px)").matches ? 150 : 104 });
   host.dock(true);
-  // The onboarding steps are taller than the order bar: keep the map clear of
-  // whatever the slot holds.
-  new ResizeObserver(() => host.reserve({ bottom: Math.max(minBottom, slot.offsetHeight + 24) })).observe(slot);
+  trackTop(stage, top);
 
   const names = (p: number): string => {
     const pl = status?.players[p - 1];
@@ -164,7 +160,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     lastRefresh = Date.now();
     status = await world.status();
     if (status.starting) throw new NotStarted();
-    current = decodeHex(await world.state());
+    current = decodeHex(await world.state(status.resolved));
     if (watching === 0 && !busy) host.show(current);
     syncSeat();
     renderAll();
@@ -172,6 +168,12 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
       honorSeason = status.season;
       void renderHonors();
     }
+  }
+
+  // poll refreshes in the background. A failure shows as the slow-testnet
+  // banner; the next poll tries again.
+  function poll(): void {
+    refresh().catch((err) => console.warn("refresh:", (err as Error).message));
   }
 
   // syncSeat gives the person's seat its own colour, marks their keep and,
@@ -182,7 +184,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const seat = me()?.player ?? 0;
     if (setMySeat(seat)) host.view.repaint();
     const keep = seat && current ? current.tiles.findIndex((t) => t.owner === seat && t.building === Building.Keep) : -1;
-    homeButton.hidden = keep < 0;
+    side.home.classList.toggle("off", keep < 0);
     if (keep !== homeTile) {
       homeTile = keep;
       host.home(keep);
@@ -197,7 +199,10 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   }
 
   function flyHome(): void {
-    if (homeTile < 0) return;
+    if (homeTile < 0) {
+      toast(address() ? "Join the season to get a realm." : "Connect Adena and join the season to get a realm.");
+      return;
+    }
     if (watching) void watch(0);
     host.view.flyTo(homeTile);
   }
@@ -259,8 +264,10 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const p = phase();
     const timer = left > 0 ? clock(left) : "now";
     const line = (name: IconName, title: string, sub: string, kind = "") => {
-      chip.className = `world-chip ${kind}`;
-      replace(chip, icon(name), h("div", h("b", title), h("small", sub)));
+      if (sending) return;
+      statusLine.className = `hud-status ${kind}`;
+      statusLine.title = sub;
+      replace(statusLine, icon(name), h("b", title), h("small", sub));
     };
     const r = results();
     const due = r ? (r.at > Date.now() / 1000 ? `Turn ${r.turn} results in ${clock(r.at - Date.now() / 1000)}` : `Turn ${r.turn} results any moment`) : "";
@@ -288,8 +295,9 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
         line("crown", "The season's last turn is played", due || "The next season starts after the final crank");
         break;
     }
+    if (p === "sealed") renderAction();
     // Once the epoch is over, look for the next one every ten seconds.
-    if (left < 0 && !busy && Date.now() - lastRefresh > 10_000) void refresh();
+    if (left < 0 && !busy && Date.now() - lastRefresh > 10_000) poll();
   }
 
   function renderStats(): void {
@@ -297,23 +305,29 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     if (!s) return;
     const mine = me();
     const rows = [...s.players].sort((a, b) => b.score - a.score || b.hexes - a.hexes);
-    replace(turnChip, icon("turn"), h("b", `${Math.min(s.open, s.turns)}/${s.turns}`));
+    const shown = watching || Math.min(s.open, s.turns);
+    const time = seasonOf(shown, s.turns);
+    host.season(time);
+    replace(turnChip, icon("turn"), h("b", `${Math.min(s.open, s.turns)}/${s.turns}`), icon(time));
+    turnChip.title = `Turn open for orders · ${seasonNames[time]} on the map (turn ${shown})`;
     if (mine) {
       replace(seatChip, dot(playerColor(mine.player)), h("b", "You"));
       replace(goldChip, icon("gold"), h("b", String(mine.gold)));
       replace(scoreChip, icon("score"), h("b", String(mine.score)));
+      scoreChip.title = "Your score";
       replace(rankChip, icon("rank"), h("b", places(rows.indexOf(mine) + 1)));
     } else {
       replace(seatChip, icon("globe"), h("b", `S${s.season}`));
       replace(goldChip);
-      replace(scoreChip, icon("plain"), h("b", String(s.players.length)), h("span.plus", "seats"));
+      replace(scoreChip, icon("plain"), h("b", String(s.players.length)));
+      scoreChip.title = `${s.players.length} realms in this season`;
       replace(rankChip);
     }
     const who = address();
     walletButton.title = who ? `Connected to ${config.chainName}` : "Connect the Adena wallet to play";
     walletButton.classList.toggle("connected", !!who);
     replace(walletButton, icon("wallet"), h("b", who ? `${who.slice(0, 5)}…${who.slice(-4)}` : "Connect"));
-    pactButton.hidden = !mine || !s.treaties;
+    side.pacts.classList.toggle("off", !mine || !s.treaties);
   }
 
   function renderStandings(): void {
@@ -349,8 +363,9 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
 
   // ---- the bottom of the screen ----
 
-  // renderSlot fills the space beside the action button: orders when the
-  // player can seal, otherwise the steps that lead there.
+  // renderSlot sets up the order bar when the player can seal, and fills the
+  // space above the main button: Undo while sealing, the army picker before
+  // joining.
   function renderSlot(): void {
     const s = status;
     if (!s) return;
@@ -359,60 +374,72 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const key = [p, who, gnot, s.open, me()?.player, hasWallet(), watching].join("|");
     if (key === slotKey) return;
     slotKey = key;
+    renderSetup();
     if (p === "seal" && current) {
-      const mine = me()!;
       bar.enabled = true;
-      bar.reset(current, mine.player, bar.orders);
-      replace(slot, bar.el);
+      bar.reset(current, me()!.player, bar.orders);
+      replace(extra, bar.tools);
       return;
     }
+    bar.enabled = false;
     bar.deselect();
-    if (p === "connect" || (p === "join" && gnot >= 0 && gnot < 1)) {
-      replace(slot, onboarding());
-      return;
-    }
-    const note = (name: IconName, text: string, ...more: (HTMLElement | null)[]) => h("div.bar.note-bar", h("div.bar-hint", icon(name), h("span", text)), ...more);
-    switch (p) {
-      case "join":
-        replace(slot, note("keep", "You have no seat yet. Join to get a keep and a few hexes, shielded for the first epochs.", armyPicker()));
-        break;
-      case "reveal":
-        replace(slot, note("seal", `Your orders for turn ${s.open - 1} are sealed. Reveal them now${s.open <= s.turns && !readSealed(s, who, s.open) ? ", and seal the next ones in the same transaction" : ""}.`));
-        break;
-      case "sealed":
-        replace(slot, note("check", `Orders for turn ${s.open} are sealed. Come back next epoch to reveal them; you can watch the replays meanwhile.`));
-        break;
-      case "replay":
-        replace(slot, note("play", `Watching turn ${watching}. The live map comes back with Live.`, h("button.chip", { onclick: () => drawer("replays") }, icon("log"), "Steps")));
-        break;
-      default:
-        replace(slot, note("crown", "The season's last turn is played. The final standings decide the badges."));
-    }
+    replace(extra, p === "join" ? armyPicker() : null);
   }
 
-  function onboarding(): HTMLElement {
+  // ---- first steps ----
+
+  // The setup card shows once. Closed, or once two steps are done, it folds
+  // into a small chip in the top bar; it goes away when all three are done.
+  const setupKey = "hexhold:setup";
+  function setupSteps(): boolean[] {
+    return [hasWallet(), !!address(), gnot >= 1];
+  }
+
+  function needsSetup(): boolean {
+    const p = phase();
+    return p === "connect" || (p === "join" && gnot >= 0 && gnot < 1);
+  }
+
+  function showSetup(on: boolean): void {
+    if (on) localStorage.removeItem(setupKey);
+    else localStorage.setItem(setupKey, "folded");
+    renderSetup();
+  }
+
+  function renderSetup(): void {
+    const steps = setupSteps();
+    const done = steps.filter(Boolean).length;
+    const need = needsSetup();
+    const folded = !!localStorage.getItem(setupKey);
+    setup.classList.toggle("on", need && !folded);
+    setupChip.hidden = !need || !folded;
+    replace(setupChip, icon("help"), h("b", `Setup ${done}/3`));
+    if (need && !folded) replace(setup, ...onboarding(steps));
+  }
+
+  function onboarding([adena, connected, funded]: boolean[]): HTMLElement[] {
     const who = address();
     const step = (n: number, done: boolean, title: string, body: HTMLElement | string) =>
       h("li.onboard-step", { class: done ? "done" : undefined }, h("span.onboard-n", done ? icon("check") : String(n)), h("div", h("b", title), h("small", body)));
-    return h(
-      "div.bar.onboard",
+    return [
+      h("div.setup-head", h("b", "Play the season in three steps"), h("button.iconbtn", { onclick: () => showSetup(false), title: "Fold", "aria-label": "Fold" }, icon("close"))),
       h(
         "ol.onboard-steps",
-        step(1, hasWallet(), "Install Adena", hasWallet() ? "Found in this browser." : external("https://adena.app", "adena.app: the Gno.land wallet")),
-        step(2, !!who, "Connect on Onyx", who ? `Connected: ${who.slice(0, 8)}…` : h("span", "Adena asks to add and switch to ", h("b", config.chainName), ` (${config.chainId}). Approve it.`)),
-        step(3, gnot >= 1, "Get test GNOT", gnot >= 1 ? `${gnot.toFixed(1)} GNOT, enough to play.` : h("span", external(config.faucet, "faucet.gno.land"), ": choose Onyx, paste your address.")),
+        step(1, adena, "Install Adena", adena ? "Found in this browser." : external("https://adena.app", "adena.app: the Gno.land wallet")),
+        step(2, connected, "Connect on Onyx", who ? `Connected: ${who.slice(0, 8)}…` : h("span", "Adena asks to add and switch to ", h("b", config.chainName), ` (${config.chainId}). Approve it.`)),
+        step(3, funded, "Get test GNOT", funded ? `${gnot.toFixed(1)} GNOT, enough to play.` : h("span", external(config.faucet, "faucet.gno.land"), ": choose Onyx, paste your address.")),
       ),
       h("p.onboard-note", icon("help"), h("span", "New Adena account? It must send one transaction before fees work: send yourself 1 GNOT in Adena first.")),
-    );
+    ];
   }
 
   function renderAction(): void {
     const s = status;
     const p = phase();
-    const look = (name: IconName, label: string, opts: { disabled?: boolean; count?: string; kind?: string } = {}) => {
+    const look = (name: IconName, label: string, opts: { disabled?: boolean; count?: string; kind?: string; time?: string } = {}) => {
       action.className = `endturn ${opts.kind ?? ""}`;
       action.disabled = !!opts.disabled || sending;
-      replace(action, icon(name), h("span.endturn-label", label), opts.count ? h("span.endturn-count", opts.count) : null);
+      replace(action, icon(name), h("span.endturn-label", label), opts.time ? h("span.endturn-time", opts.time) : null, opts.count ? h("span.endturn-count", opts.count) : null);
     };
     action.hidden = false;
     switch (p) {
@@ -431,9 +458,12 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
       case "reveal":
         look("seal", s && s.open <= s.turns && !readSealed(s, address(), s.open) ? "Reveal + seal" : "Reveal", { kind: "warn" });
         break;
-      case "sealed":
-        look("check", "Sealed", { disabled: true });
+      case "sealed": {
+        const r = results();
+        const at = r && r.at > Date.now() / 1000 ? r.at : s ? nextEpoch(s) : 0;
+        look("check", "Sealed", { disabled: true, time: at > Date.now() / 1000 ? clock(at - Date.now() / 1000) : "soon" });
         break;
+      }
       default:
         action.hidden = true;
     }
@@ -631,10 +661,11 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   async function send(func: string, args: string[], gas: number, done: string, pkg = config.world): Promise<boolean> {
     sending = true;
     renderAction();
-    chip.className = "world-chip wait";
-    replace(chip, h("span.spinner"), h("div", h("b", "Confirm in Adena…"), h("small", "One transaction, a fraction of a test GNOT")));
+    statusLine.className = "hud-status wait";
+    replace(statusLine, h("span.spinner"), h("b", "Confirm in Adena…"), h("small", "One transaction, a fraction of a test GNOT"));
     try {
       await call(pkg, func, args, gas);
+      sfx("turn");
       toast(done, "ok");
       return true;
     } catch (err) {
@@ -643,6 +674,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     } finally {
       sending = false;
       slotKey = "";
+      tick();
       await refresh();
     }
   }
@@ -752,7 +784,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   void readBalance();
   const clockTimer = window.setInterval(tick, 1000);
   const pollTimer = window.setInterval(() => {
-    if (alive && !busy && !sending) void refresh();
+    if (alive && !busy && !sending) poll();
   }, 20_000);
 
   const keys = (e: KeyboardEvent) => {

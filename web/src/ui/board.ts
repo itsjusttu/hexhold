@@ -3,6 +3,7 @@
 
 import { grid } from "../game/hex.ts";
 import { buildings, classes, playerColor, terrains, total } from "../game/rules.ts";
+import { seasons, type Season } from "../game/seasons.ts";
 import type { Board as BoardState } from "../game/world.ts";
 import { FlatView } from "../render/flat/view2d.ts";
 import { webglAvailable, type BoardView } from "../render/view.ts";
@@ -31,6 +32,7 @@ export class BoardHost {
   private reserved = { top: 0, bottom: 0 };
   private anchored = -1;
   private homeTile = -1;
+  private time: Season = "summer";
   private watcher = new ResizeObserver(() => this.measure());
   private follow = (e: Event) => {
     const kind = (e as CustomEvent<"3d" | "2d">).detail;
@@ -98,6 +100,7 @@ export class BoardHost {
     this.view.onUnplan = (k) => this.unplan(k);
     if (this.anchored >= 0) this.view.anchor(this.anchored);
     if (this.homeTile >= 0) this.view.markHome(this.homeTile);
+    this.view.setSeason(this.time);
     this.toggle.textContent = kind === "3d" ? "2D map" : "3D map";
     this.toggle.hidden = kind === "2d" && !webglAvailable();
     this.measure();
@@ -130,6 +133,17 @@ export class BoardHost {
   home(i: number): void {
     this.homeTile = i;
     this.view.markHome(i);
+  }
+
+  // season dresses the map for a time of year, on this view and any it
+  // switches to.
+  season(s: Season): void {
+    // In development, ?season=winter (before the #) shows one season everywhere.
+    const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get("season") : null;
+    if (forced && (seasons as string[]).includes(forced)) s = forced as Season;
+    if (s === this.time) return;
+    this.time = s;
+    this.view.setSeason(s);
   }
 
   // anchor keeps hex i in view on a screen narrower than the map.
@@ -169,15 +183,21 @@ export class BoardHost {
     const t = b.tiles[tile];
     const [q, r] = grid(b.radius).coord(tile);
     const kind = buildings[t.building];
+    const land = terrains[t.terrain];
+    const gives = [
+      land.score ? h("span.count", { title: "Score a turn" }, icon("score"), `+${land.score}`) : null,
+      land.gold ? h("span.count", { title: "Gold a turn" }, icon("gold"), `+${land.gold}`) : null,
+      land.defense ? h("span.count", { title: "Defenders" }, icon("shield"), `+${land.defense}%`) : null,
+    ].filter((x) => x);
     replace(
       this.card,
       h(
         "div.hexcard-title",
         icon(terrainIcons[t.terrain]),
         h("b", terrains[t.terrain].name),
-        h("span.muted", ` hex ${tile} (${q}, ${r})`),
+        h("span.muted", { title: `(${q}, ${r})` }, ` #${tile}`),
       ),
-      h("div.muted", terrains[t.terrain].note),
+      gives.length ? h("div.hexcard-units", { title: land.note }, ...gives) : h("div.muted", land.note),
       t.owner > 0 ? h("div", dot(playerColor(t.owner)), this.names(t.owner)) : h("div.muted", "Unclaimed"),
       t.building > 0 && h("div", icon(buildingIcon(t.building)), h("b", kind?.name ?? `Building ${t.building}`), h("span.muted", ` ${kind?.note ?? ""}`)),
       total(t.units) > 0 &&

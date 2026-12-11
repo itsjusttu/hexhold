@@ -10,10 +10,13 @@ import { sfx } from "./sfx.ts";
 
 export class CommandBar extends OrderEditor {
   onSuggest: (() => void) | null = () => {};
+  // tools (Suggest, Undo) live beside the main button, not in the bar: the
+  // bar shows only while a hex is selected.
+  readonly tools = h("div.bar-tools");
 
   constructor(host: ConstructorParameters<typeof OrderEditor>[0]) {
     super(host);
-    this.el.className = "bar";
+    this.el.className = "bar idle";
   }
 
   undo(): void {
@@ -32,12 +35,12 @@ export class CommandBar extends OrderEditor {
     } else {
       this.add({ kind: "R", tile, cls, count: 1 });
     }
-    sfx("order");
+    sfx("recruit");
   }
 
   protected override add(o: Order): void {
     super.add(o);
-    if (o.kind !== "R") sfx("order");
+    if (o.kind !== "R") sfx(o.kind === "B" ? "build" : "order");
   }
 
   private planned(tile: number, cls: number): number {
@@ -84,13 +87,14 @@ export class CommandBar extends OrderEditor {
   private price = (gold: number, can: boolean) => h("span.price", { class: can ? undefined : "short" }, icon("gold"), String(gold));
 
   protected override draw(): void {
-    const tools = h(
-      "div.bar-tools",
+    replace(
+      this.tools,
       this.onSuggest ? h("button.iconbtn", { onclick: () => this.onSuggest?.(), title: "Suggest: let a house bot plan this turn", "aria-label": "Suggest" }, icon("suggest")) : null,
       h("button.iconbtn", { onclick: () => this.undo(), disabled: !this.orders.length, title: "Undo the last order", "aria-label": "Undo" }, icon("undo")),
     );
+    this.el.classList.toggle("idle", this.selected < 0 || !this.board);
     if (this.selected < 0 || !this.board) {
-      replace(this.el, h("div.bar-hint", icon("play"), h("span", "Tap your troops or your keep")), tools);
+      replace(this.el);
       return;
     }
     const i = this.selected;
@@ -147,6 +151,11 @@ export class CommandBar extends OrderEditor {
     }
     if (total(here) > 0) groups.push(this.split(here));
 
-    replace(this.el, info, ...groups, tools);
+    replace(
+      this.el,
+      info,
+      ...groups,
+      h("button.iconbtn.bar-close", { onclick: () => this.deselect(), title: "Close (Esc)", "aria-label": "Close" }, icon("close")),
+    );
   }
 }

@@ -4,6 +4,7 @@ import { arenaPage } from "./pages/arena.ts";
 import { landingPage } from "./pages/landing.ts";
 import { playPage } from "./pages/play.ts";
 import { worldPage } from "./pages/world.ts";
+import { ChainError, onHealth } from "./chain/rpc.ts";
 import { h, replace } from "./ui/dom.ts";
 
 type Page = (root: HTMLElement, args: string[]) => Promise<() => void>;
@@ -36,9 +37,29 @@ async function route(): Promise<void> {
     if (run === generation) leave = cleanup;
     else cleanup();
   } catch (err) {
-    replace(root, h("div.fatal", h("h2", "Something went wrong"), h("p", (err as Error).message), h("a.button", { href: "#/" }, "Back to the start")));
+    const slow = err instanceof ChainError && err.network;
+    replace(
+      root,
+      h(
+        "div.fatal",
+        h("h2", slow ? "Onyx testnet is not answering" : "Something went wrong"),
+        h("p", slow ? "Its nodes are slow or down right now. Nothing is lost: try again in a minute." : (err as Error).message),
+        slow ? h("button.button.primary", { onclick: () => void route() }, "Try again") : null,
+        h("a.button", { href: "#/" }, "Back to the start"),
+      ),
+    );
   }
 }
+
+// One banner for every page while the testnet's nodes are slow or down.
+const banner = h("div.net-banner", { role: "status" });
+document.body.append(banner);
+onHealth((state) => {
+  banner.className = `net-banner ${state}`;
+  if (state === "slow") replace(banner, h("span.spinner"), "Onyx testnet is slow — retrying…");
+  else if (state === "down") replace(banner, "Onyx testnet is not answering right now.");
+  else replace(banner);
+});
 
 // liftSplash fades the page's still picture out once the first screen has
 // something to show.
