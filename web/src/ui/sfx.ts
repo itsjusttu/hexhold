@@ -2,6 +2,7 @@
 // clink for recruits, hammer blows for building, a horn for the turn, steel
 // for fights, and a soft bed of wind, sea and the odd bird under the map.
 // Sound is on by default on a computer and off on a phone; the choice is kept.
+// Music (music.ts) has its own switch and is loaded only once it is wanted.
 
 type Sfx = "tap" | "order" | "undo" | "recruit" | "build" | "march" | "arrows" | "turn" | "fight" | "capture" | "win" | "lose";
 
@@ -18,9 +19,44 @@ export function soundOn(): boolean {
 
 export function setSound(on: boolean): void {
   localStorage.setItem(key, on ? "on" : "off");
-  if (on) startAmbient();
+  if (on) whenRunning(startAmbient);
   else stopAmbient();
   window.dispatchEvent(new Event("hexhold:sound"));
+}
+
+const musicKey = "hexhold:music";
+
+export function musicOn(): boolean {
+  const v = localStorage.getItem(musicKey);
+  return v ? v !== "off" : !phone();
+}
+
+export function setMusic(on: boolean): void {
+  localStorage.setItem(musicKey, on ? "on" : "off");
+  if (on) startMusic();
+  else void music?.then((m) => m.stop());
+  window.dispatchEvent(new Event("hexhold:sound"));
+}
+
+// music is the music module, fetched the first time music is wanted.
+let music: Promise<typeof import("./music.ts")> | undefined;
+function withMusic(fn: (m: typeof import("./music.ts")) => void): void {
+  if (!musicOn()) return;
+  music ??= import("./music.ts");
+  void music.then(fn).catch(() => {});
+}
+
+function startMusic(): void {
+  whenRunning((a) => withMusic((m) => m.play(a.ac, a.out)));
+}
+
+// whenRunning runs fn once the audio context is running: at once, or after
+// it wakes (it may still be suspended right after the tap that woke it).
+function whenRunning(fn: (a: { ac: AudioContext; out: GainNode }) => void): void {
+  const a = audio();
+  if (!a) return;
+  if (a.ac.state === "running") fn(a);
+  else a.ac.resume().then(() => fn(a), () => {});
 }
 
 // mapSounds is off while a page plays the map only as a backdrop.
@@ -32,12 +68,13 @@ export function setMapSounds(on: boolean): void {
 function audio(): { ac: AudioContext; out: GainNode } | null {
   try {
     if (!ctx) {
-      ctx = new AudioContext();
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      ctx = new Ctx();
       out = ctx.createGain();
       out.gain.value = 0.9;
       out.connect(ctx.destination);
     }
-    if (ctx.state === "suspended") void ctx.resume();
+    if (ctx.state !== "running") void ctx.resume();
     return { ac: ctx, out: out! };
   } catch {
     return null; // no audio: play on in silence
@@ -180,13 +217,21 @@ const play: Record<Sfx, () => void> = {
 };
 
 export function sfx(name: Sfx): void {
+  // With music on, the end of a battle is the music's sting.
+  if ((name === "win" || name === "lose") && musicOn() && music) {
+    withMusic((m) => m.sting(name === "win"));
+    return;
+  }
   if (!soundOn()) return;
   play[name]();
 }
 
 // mapSfx is for sounds the map makes while a turn plays; quiet on a backdrop.
+// A fight also brings in the music's battle layer.
 export function mapSfx(name: Sfx): void {
-  if (mapSounds) sfx(name);
+  if (!mapSounds) return;
+  if (name === "fight" && music) withMusic((m) => m.battle());
+  sfx(name);
 }
 
 // ---- ambient ----
@@ -252,15 +297,26 @@ export function stopAmbient(): void {
   bed = undefined;
 }
 
-// The first tap anywhere unlocks audio and starts the ambient bed.
-for (const ev of ["pointerdown", "keydown"]) {
-  window.addEventListener(
-    ev,
-    () => {
-      if (!soundOn()) return;
-      audio();
-      setTimeout(startAmbient, 50);
-    },
-    { capture: true },
-  );
+// Browsers start audio only from a tap or a key. Each one tries to unlock it
+// (iOS Safari wants touchend or click, and a sound played inside it), then
+// starts the ambient bed and the music.
+let unlocked = false;
+function unlock(): void {
+  if (!soundOn() && !musicOn()) return;
+  const a = audio();
+  if (!a) return;
+  if (!unlocked) {
+    unlocked = true;
+    const silent = a.ac.createBufferSource();
+    silent.buffer = a.ac.createBuffer(1, 1, a.ac.sampleRate);
+    silent.connect(a.ac.destination);
+    silent.start();
+  }
+  whenRunning(() => {
+    startAmbient();
+    startMusic();
+  });
+}
+for (const ev of ["pointerdown", "touchend", "click", "keydown"]) {
+  window.addEventListener(ev, unlock, { capture: true, passive: true });
 }
