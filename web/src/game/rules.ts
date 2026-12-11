@@ -9,13 +9,15 @@ export type Units = [number, number, number];
 
 export const maxOrders = 8;
 
-export const terrains = [
-  { name: "Plain", note: "1 score, 2 gold a turn" },
-  { name: "Forest", note: "defenders +25%" },
-  { name: "Hill", note: "defenders +50%" },
+// What each terrain gives its owner a turn (score, gold) and its defenders
+// (defense, in per cent).
+export const terrains: { name: string; note: string; score?: number; gold?: number; defense?: number }[] = [
+  { name: "Plain", note: "1 score, 2 gold a turn", score: 1, gold: 2 },
+  { name: "Forest", note: "defenders +25%", defense: 25 },
+  { name: "Hill", note: "defenders +50%", defense: 50 },
   { name: "Mountain", note: "cannot be crossed" },
-  { name: "Gold", note: "2 score, 10 gold a turn" },
-  { name: "Crown", note: "10 score a turn" },
+  { name: "Gold", note: "2 score, 10 gold a turn", score: 2, gold: 10 },
+  { name: "Crown", note: "10 score a turn", score: 10 },
 ];
 
 export const classes = [

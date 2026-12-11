@@ -645,6 +645,10 @@ button.chip-stat {
 .hud-status small::before {
   content: "· ";
 }
+/* The detail under a status is its tooltip; only a warning shows it. */
+.hud-status:not(.warn) small {
+  display: none;
+}
 .hud-status .spinner {
   flex: none;
   width: 14px;

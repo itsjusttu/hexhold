@@ -13,7 +13,7 @@ import { isFight, type GameEvent, type Step } from "../game/events.ts";
 import { chosenFaction, emblem, guards, seating } from "../game/factions.ts";
 import { grid } from "../game/hex.ts";
 import { format, joinMoves, parse, splitMoves } from "../game/orders.ts";
-import { seasonForSeed } from "../game/seasons.ts";
+import { seasonForSeed, seasonNames } from "../game/seasons.ts";
 import { Building, setSeatColors } from "../game/rules.ts";
 import { addSummary, emptySummary, summarize, type TurnSummary } from "../game/summary.ts";
 import { decodeHex, type Board } from "../game/world.ts";
@@ -56,7 +56,8 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   const names = (p: number) => (p === you ? "You" : p === 0 ? "Neutral guards" : (seats[p - 1]?.name.split(" ")[0] ?? `Bot ${p}`));
 
   const host = await BoardHost.create();
-  host.season(seasonForSeed(seed));
+  const time = seasonForSeed(seed);
+  host.season(time);
   host.setNames(names);
   const log = new TurnLog("Your turns will be told here.");
   log.me = you;
@@ -72,7 +73,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
 
   // Top bar.
   const goldChip = h("span.chip-stat", { title: "Gold left this turn" });
-  const turnChip = h("span.chip-stat", { title: "Turn" });
+  const turnChip = h("span.chip-stat", { title: `Turn · ${seasonNames[time]} on this map` });
   const scoreChip = h("span.chip-stat", { title: "Your score" });
   const rankChip = h("span.chip-stat", { title: "Your place" });
   const status = h("div.hud-status");
@@ -135,14 +136,20 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
 
   // say puts a line in the top bar; with no text it tells what to do next.
   function say(text: string | null, spin = false, action?: HTMLElement): void {
+    status.title = "";
     if (text) {
       replace(status, spin ? h("span.spinner") : null, h("b", text), action);
       return;
     }
     const n = bar.orders.length;
     if (sim?.over) replace(status, icon("crown"), h("b", "The battle is over"));
-    else if (n) replace(status, icon("check"), h("b", `${n} order${n === 1 ? "" : "s"} planned`), h("small", "End the turn when you are ready"));
-    else replace(status, icon("play"), h("b", "Your turn"), h("small", "Tap your troops or your keep"));
+    else if (n) {
+      status.title = "End the turn when you are ready";
+      replace(status, icon("check"), h("b", `${n} order${n === 1 ? "" : "s"} planned`));
+    } else {
+      status.title = "Tap your troops or your keep";
+      replace(status, icon("play"), h("b", "Your turn"));
+    }
   }
 
   // failure words a failed Simulate: a slow testnet, or the chain's reason.
@@ -190,7 +197,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   // showTurn moves the turn counter on as soon as a result arrives, before
   // the turn has played on the map.
   function showTurn(t: ArenaTurn): void {
-    replace(turnChip, icon("turn"), h("b", t.over ? "end" : `${t.turn + 1}/${t.turns}`));
+    replace(turnChip, icon("turn"), h("b", t.over ? "end" : `${t.turn + 1}/${t.turns}`), icon(time));
   }
 
   // ---- turn results ----

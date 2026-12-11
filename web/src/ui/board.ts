@@ -183,15 +183,21 @@ export class BoardHost {
     const t = b.tiles[tile];
     const [q, r] = grid(b.radius).coord(tile);
     const kind = buildings[t.building];
+    const land = terrains[t.terrain];
+    const gives = [
+      land.score ? h("span.count", { title: "Score a turn" }, icon("score"), `+${land.score}`) : null,
+      land.gold ? h("span.count", { title: "Gold a turn" }, icon("gold"), `+${land.gold}`) : null,
+      land.defense ? h("span.count", { title: "Defenders" }, icon("shield"), `+${land.defense}%`) : null,
+    ].filter((x) => x);
     replace(
       this.card,
       h(
         "div.hexcard-title",
         icon(terrainIcons[t.terrain]),
         h("b", terrains[t.terrain].name),
-        h("span.muted", ` hex ${tile} (${q}, ${r})`),
+        h("span.muted", { title: `(${q}, ${r})` }, ` #${tile}`),
       ),
-      h("div.muted", terrains[t.terrain].note),
+      gives.length ? h("div.hexcard-units", { title: land.note }, ...gives) : h("div.muted", land.note),
       t.owner > 0 ? h("div", dot(playerColor(t.owner)), this.names(t.owner)) : h("div.muted", "Unclaimed"),
       t.building > 0 && h("div", icon(buildingIcon(t.building)), h("b", kind?.name ?? `Building ${t.building}`), h("span.muted", ` ${kind?.note ?? ""}`)),
       total(t.units) > 0 &&

@@ -308,17 +308,19 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const shown = watching || Math.min(s.open, s.turns);
     const time = seasonOf(shown, s.turns);
     host.season(time);
-    replace(turnChip, icon("turn"), h("b", `${Math.min(s.open, s.turns)}/${s.turns}`));
+    replace(turnChip, icon("turn"), h("b", `${Math.min(s.open, s.turns)}/${s.turns}`), icon(time));
     turnChip.title = `Turn open for orders · ${seasonNames[time]} on the map (turn ${shown})`;
     if (mine) {
       replace(seatChip, dot(playerColor(mine.player)), h("b", "You"));
       replace(goldChip, icon("gold"), h("b", String(mine.gold)));
       replace(scoreChip, icon("score"), h("b", String(mine.score)));
+      scoreChip.title = "Your score";
       replace(rankChip, icon("rank"), h("b", places(rows.indexOf(mine) + 1)));
     } else {
       replace(seatChip, icon("globe"), h("b", `S${s.season}`));
       replace(goldChip);
-      replace(scoreChip, icon("plain"), h("b", String(s.players.length)), h("span.plus", "seats"));
+      replace(scoreChip, icon("plain"), h("b", String(s.players.length)));
+      scoreChip.title = `${s.players.length} realms in this season`;
       replace(rankChip);
     }
     const who = address();

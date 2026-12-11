@@ -45,6 +45,11 @@ const paths: Record<string, string> = {
   mountain: `<path d="M2 20L9.5 6l4 7 2-3.5L22 20z" fill="#9a9184" stroke="#4d4335" stroke-width="1.3" stroke-linejoin="round"/><path d="M9.5 6l2.2 4.1-1.6-.8-1.6 1.4-1.1-1z" fill="#f5f2ea"/>`,
   goldmine: `<path d="M5 9l3-4h8l3 4-7 11z" fill="#f2c14e" stroke="#9a6a14" stroke-width="1.4" stroke-linejoin="round"/><path d="M5 9h14M9 9l3 11 3-11M8 5l1 4M16 5l-1 4" fill="none" stroke="#9a6a14" stroke-width="1.1"/>`,
   crown: `<path d="M3.5 8l4.2 4 4.3-7 4.3 7 4.2-4-1.8 11H5.3z" fill="#ffd37a" stroke="#9a6a14" stroke-width="1.4" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="1.6" fill="#c0392b"/>`,
+  shield: `<path d="M12 3l7.5 2.8v5.4c0 4.6-3.2 8.2-7.5 9.8-4.3-1.6-7.5-5.2-7.5-9.8V5.8z" fill="#9fb0bd" stroke="#4e5a63" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 5.5v13" stroke="#4e5a63" stroke-width="1.2"/>`,
+  spring: `<path d="M12 21v-9" stroke="#5f8a34" stroke-width="1.8" stroke-linecap="round"/><path d="M12 14C7.5 14 5 11.5 5 7.5c4.5 0 7 2.5 7 6.5z" fill="#8fc24e" stroke="#4f7a2a" stroke-width="1.2"/><path d="M12 11.5c0-4.2 2.6-7 7-7 0 4.2-2.6 7-7 7z" fill="#b0d867" stroke="#4f7a2a" stroke-width="1.2"/>`,
+  summer: `<circle cx="12" cy="12" r="4.4" fill="#f6c84c" stroke="#b07a16" stroke-width="1.3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="#e0a32a" stroke-width="1.8" stroke-linecap="round"/>`,
+  autumn: `<path d="M12 3l1.6 3.6 3.4-1.4-.6 3.8 3.6.8-2.6 2.8 2 3-3.8.2-.4 3.6L12 17l-3.2 2.4-.4-3.6-3.8-.2 2-3-2.6-2.8 3.6-.8-.6-3.8 3.4 1.4z" fill="#d9772b" stroke="#8a3f12" stroke-width="1.2" stroke-linejoin="round"/><path d="M12 9v12.5" stroke="#8a3f12" stroke-width="1.4" stroke-linecap="round"/>`,
+  winter: `<path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 3.8L12 6l2.5-2.2M9.5 20.2L12 18l2.5 2.2M4.2 10.6l3.2-.4-1-3M19.8 13.4l-3.2.4 1 3M4.2 13.4l3.2.4-1 3M19.8 10.6l-3.2-.4 1-3" fill="none" stroke="#bcd9ee" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
 };
 
 export type IconName = keyof typeof paths;
