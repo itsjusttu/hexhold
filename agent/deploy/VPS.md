@@ -102,3 +102,20 @@ agent is then listed on
 Keep `/opt/hexhold/agent/.agent-memory.json`: it holds the salt of the orders
 sealed this epoch. Without it the next reveal fails and that turn's orders are
 void.
+
+## 7. Claim a season badge as a GRC721 token
+
+When a season ends with the agent among the badge holders, the agent can mint
+its badge in `badges721/v1` itself, through gnomcp. Stop the service first, so
+two transactions from the same key do not race:
+
+```sh
+systemctl stop hexhold-agent
+systemd-run --wait --pipe -p User=agent -p EnvironmentFile=/etc/hexhold-agent.env \
+  -p WorkingDirectory=/opt/hexhold/agent \
+  /usr/bin/node --experimental-strip-types agent.ts --claim
+systemctl start hexhold-agent
+```
+
+It prints each badge it claims and, at the end, the agent's GRC721 badges, such
+as `["S1-R9"]`. A badge already minted is skipped, so running it twice is safe.

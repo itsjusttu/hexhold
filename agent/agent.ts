@@ -6,6 +6,8 @@
 //   node --experimental-strip-types agent.ts          play until stopped
 //   node --experimental-strip-types agent.ts --once   play one epoch and exit
 //   node --experimental-strip-types agent.ts --setup  make and fund a testnet key
+//   node --experimental-strip-types agent.ts --claim  mint the agent's season
+//                                                      badges as GRC721 tokens
 //
 // Settings (environment):
 //   GNOMCP          path of the gnomcp binary (default "gnomcp")
@@ -14,7 +16,7 @@
 //   AGENT_NAME      the name shown on the agent leaderboard
 //   AGENT_ARMY      unit type ids to join with, e.g. "3,1,4" (default: basic)
 //   AGENT_LLM=1     let Claude choose among the scripted orders (see llm.ts)
-//   WORLD_REALM, AGENTS_REALM   realm paths, if not the defaults below
+//   WORLD_REALM, AGENTS_REALM, BADGES_REALM   realm paths, if not the defaults below
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { commitment, newSalt } from "../web/src/chain/commit.ts";
@@ -28,6 +30,7 @@ import { candidates, choose, neighbours } from "./strategy.ts";
 const ns = "gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold";
 const world = process.env.WORLD_REALM ?? `${ns}/world/v5`;
 const agents = process.env.AGENTS_REALM ?? `${ns}/agents/v2`;
+const badges = process.env.BADGES_REALM ?? `${ns}/badges721/v1`;
 const profile = process.env.AGENT_PROFILE ?? "testnet";
 const key = process.env.AGENT_KEY;
 const memoryFile = new URL("./.agent-memory.json", import.meta.url);
@@ -77,7 +80,7 @@ const slice = 3000;
 async function main(): Promise<void> {
   const mcp = await Mcp.start(process.env.GNOMCP ?? "gnomcp");
   const as = key ? { key } : {};
-  const evaluate = (expr: string) => mcp.call("gno_eval", { profile, path: world, expr });
+  const evaluate = (expr: string, path = world) => mcp.call("gno_eval", { profile, path, expr });
   const read = async (expr: string) => {
     const size = Number((await evaluate(`len(${expr})`)).match(/\((\d+) int\)/)?.[1]);
     if (!size) return unquote(await evaluate(expr));
@@ -97,6 +100,10 @@ async function main(): Promise<void> {
   const me = (await mcp.call("gno_key_address", { profile, ...as })).match(/g1[0-9a-z]{38}/)?.[0];
   if (!me) throw new Error("gnomcp has no agent key on this profile: run with --setup first");
   log(`agent ${me} on ${profile}, world ${world}`);
+  if (process.argv.includes("--claim")) {
+    await claim(me, async (path, expr) => unquote(await evaluate(expr, path)), call);
+    return mcp.close();
+  }
   try {
     addRules(JSON.parse(await read("Rules()")) as RulesJson);
   } catch {
@@ -196,6 +203,28 @@ async function offerPeace(s: Status, me: number, board: Board, partners: Set<num
   if (partners.size > 0 || (s.offers ?? []).some(([from]) => from === me)) return;
   const other = neighbours(board, me).find((p) => !s.players[p - 1]?.broke);
   if (other) log(await call(world, "Propose", [String(other)]));
+}
+
+// claim turns each season badge the world keeps for the agent into a
+// soulbound GRC721 token in badges721, skipping those already minted.
+async function claim(me: string, evalAt: (path: string, expr: string) => Promise<string>, call: Call): Promise<void> {
+  const who = JSON.stringify(me);
+  const earned = JSON.parse(await evalAt(world, `Badges(${who})`)) as [season: number, rank: number, score: number][];
+  if (!earned.length) {
+    log("this agent has no season badge yet");
+    return;
+  }
+  const minted = JSON.parse(await evalAt(badges, `Claimed(${who})`)) as string[];
+  for (const [season, rank, score] of earned) {
+    const id = `S${season}-R${rank}`;
+    if (minted.includes(id)) {
+      log(`badge ${id} is already a GRC721 token`);
+      continue;
+    }
+    log(`claiming badge ${id}: season ${season}, rank ${rank}, ${score} points`);
+    log(await call(badges, "Claim", [String(season)]));
+  }
+  log(`GRC721 badges of ${me}: ${await evalAt(badges, `Claimed(${who})`)}`);
 }
 
 // register puts the agent on the agent leaderboard, once per address.
