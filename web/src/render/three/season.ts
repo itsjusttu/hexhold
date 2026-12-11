@@ -48,11 +48,12 @@ const looks: Record<Season, { snow: number; grass: [number, number, number]; lea
     light: { sun: 0xffbf86, sunPower: 3.2, sky: 0xb3c2cc, floor: 0x54483a, fill: 1.0, fog: 0xb2bcc2 },
   },
   winter: {
-    snow: 1,
+    // a dusting, not a blanket: terrain and borders must still read
+    snow: 0.5,
     grass: [0.95, 0.92, 0.85],
     leaf: [0.7, 0.62, 0.5],
-    leafAmt: 0.5,
-    light: { sun: 0xf0f2fa, sunPower: 2.3, sky: 0xc6d4e2, floor: 0x5a6470, fill: 1.0, fog: 0xc8d2dc },
+    leafAmt: 0.4,
+    light: { sun: 0xf0f2fa, sunPower: 2.6, sky: 0xc6d4e2, floor: 0x5a6470, fill: 1.0, fog: 0xc8d2dc },
   },
 };
 

@@ -104,9 +104,10 @@ export function groundMaterial(): THREE.MeshStandardMaterial {
         vec3 w = c * (0.86 + 0.14 * smoothstep(0.0, 0.06, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y))));
         float sum = max(1e-3, vGround.x + vGround.y + vGround.z + vGround2.x + vGround2.y);
         diffuseColor.rgb = (g * vGround.x + e * vGround.y + r * vGround.z + v * vGround2.x + w * vGround2.y) / sum;
-        // winter: snow drifts, thicker on high ground, thin where it blows off
+        // winter: a dusting of snow in drifts and a frost of specks, more on
+        // high ground; the ground shows through everywhere
         float drift = broad * 0.55 + mid * 0.45 + (vWorld.y - 0.12) * 2.5 + vGround.z * 0.2;
-        float lying = uSnow * smoothstep(0.42, 0.54, drift);
+        float lying = uSnow * (smoothstep(0.48, 0.62, drift) * 0.9 + step(0.72, fine) * 0.25);
         diffuseColor.rgb = mix(diffuseColor.rgb, ${snowColor} * (0.94 + 0.08 * speck), lying);`,
       );
   };

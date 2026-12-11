@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seasonForSeed, seasonOf, seasons } from "../src/game/seasons.ts";
+import { seasonForSeed, seasonOf } from "../src/game/seasons.ts";
 
 describe("seasonOf", () => {
   it("splits 96 turns into four quarters", () => {
@@ -19,9 +19,9 @@ describe("seasonOf", () => {
 });
 
 describe("seasonForSeed", () => {
-  it("is stable for a seed and uses every season", () => {
+  it("is stable for a seed and gives summer or autumn", () => {
     expect(seasonForSeed("showcase")).toBe(seasonForSeed("showcase"));
     const seen = new Set(Array.from({ length: 40 }, (_, k) => seasonForSeed(`map-${k}`)));
-    expect([...seen].sort()).toEqual([...seasons].sort());
+    expect([...seen].sort()).toEqual(["autumn", "summer"]);
   });
 });
