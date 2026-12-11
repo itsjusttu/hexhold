@@ -195,7 +195,8 @@ export class ThreeView implements BoardView {
       this.pointer.downY = e.clientY;
     });
     canvas.addEventListener("pointerup", (e) => {
-      if (Math.hypot(e.clientX - this.pointer.downX, e.clientY - this.pointer.downY) > 6) return;
+      // a finger wobbles more than a mouse before it lifts
+      if (Math.hypot(e.clientX - this.pointer.downX, e.clientY - this.pointer.downY) > (e.pointerType === "touch" ? 12 : 6)) return;
       const r = canvas.getBoundingClientRect();
       const tile = this.pick(e.clientX - r.left, e.clientY - r.top);
       if (tile >= 0) this.onPick(tile);
@@ -549,6 +550,7 @@ export class ThreeView implements BoardView {
     if (kind === Building.None) return;
     const house = building(kind, playerColor(owner));
     house.userData.owner = owner;
+    house.userData.hex = i;
     house.position.copy(this.pos(i, buildingSpot));
     this.island.add(house);
     h.house = house;
@@ -584,6 +586,7 @@ export class ThreeView implements BoardView {
     const band = this.makeBand(owner, units);
     band.obj.position.copy(this.pos(i, troopSpot));
     this.island.add(band.obj);
+    band.obj.userData.hex = i;
     h.band = band;
   }
 
@@ -1095,6 +1098,17 @@ export class ThreeView implements BoardView {
     const size = this.renderer.domElement.getBoundingClientRect();
     this.ray.setFromCamera(new THREE.Vector2((x / size.width) * 2 - 1, -(y / size.height) * 2 + 1), this.camera);
     const hit = this.ray.intersectObjects([this.land.mesh, this.columns], false)[0];
+    // A keep or a band of troops stands up off its hex and covers the hexes
+    // behind it on screen: a tap on one picks the hex it stands on.
+    const props: THREE.Object3D[] = [];
+    for (const h of this.hexes) {
+      if (h.house) props.push(h.house);
+      if (h.band) props.push(h.band.obj);
+    }
+    const prop = this.ray.intersectObjects(props, true)[0];
+    if (prop && (!hit || prop.distance < hit.distance)) {
+      for (let o: THREE.Object3D | null = prop.object; o; o = o.parent) if (o.userData.hex !== undefined) return o.userData.hex as number;
+    }
     if (!hit) return -1;
     return hit.object === this.columns ? (hit.instanceId ?? -1) : this.land.hexOf(hit.faceIndex ?? -1);
   }
