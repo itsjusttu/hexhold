@@ -35,6 +35,7 @@ interface Hex {
   props: THREE.Group;
   house?: THREE.Group;
   band?: Band;
+  mine?: HTMLElement; // the gold-mine icon, shown when zoomed in or hovered
 }
 
 const unitsKey = (owner: number, u: Units) => `${owner}:${u.join(",")}`;
@@ -272,15 +273,17 @@ export class ThreeView implements BoardView {
 
       const props = scenery(t.terrain, i);
       props.position.set(x, top, z);
+      let mine: HTMLElement | undefined;
       if (t.terrain === Terrain.Gold) {
         // A gold mine is told by a small icon, not by gold paint.
         const mark = new CSS2DObject(labelElement("mine-mark", ""));
         mark.element.title = "Gold mine: more gold every turn";
         mark.position.set(0.42, 0.3, -0.5);
         props.add(mark);
+        mine = mark.element;
       }
       this.island.add(props);
-      this.hexes.push({ top, owner: -1, building: 0, props });
+      this.hexes.push({ top, owner: -1, building: 0, props, mine });
     }
     this.island.add(this.columns, land.mesh, land.grid, this.territory);
     this.island.add(landScenery(board.tiles, (i) => g.position(i), tops, land));
@@ -474,11 +477,15 @@ export class ThreeView implements BoardView {
     const pos: number[] = [];
     const col: number[] = [];
     const corner = (k: number): [number, number] => [Math.sin((k * Math.PI) / 3), Math.cos((k * Math.PI) / 3)];
+    // A big map is mostly seen whole, from far: its borders are wider, so
+    // the realms stay easy to tell apart.
+    const big = (this.board?.radius ?? 0) >= 6;
+    const line = big ? 0.8 : 0.86;
     const bands: [number, number, number, number, "dark" | "paint"][] = [
       // outer scale, inner scale, outer alpha, inner alpha
-      [1, 0.975, 0.5, 0.5, "dark"],
-      [0.975, 0.87, 1, 1, "paint"],
-      [0.87, 0.4, 0.5, 0, "paint"],
+      [1, 0.97, 0.6, 0.6, "dark"],
+      [0.97, line, 1, 1, "paint"],
+      [line, 0.35, big ? 0.6 : 0.5, 0, "paint"],
     ];
     const dark = new THREE.Color(0x1a120a);
     this.hexes.forEach((h, i) => {
@@ -537,7 +544,8 @@ export class ThreeView implements BoardView {
 
   private makeBand(owner: number, units: Units): Band {
     const color = playerColor(owner);
-    const obj = troops(units, color);
+    // Bigger figures on a big map, where the camera stands further back.
+    const obj = troops(units, color, (this.board?.radius ?? 0) >= 6 ? 2.6 : 2.2);
     const el = labelElement("troop-label", String(total(units)), color);
     // A band of one or two is common and says little: a small, quiet badge.
     if (total(units) <= 2) el.classList.add("small");
@@ -1099,9 +1107,11 @@ export class ThreeView implements BoardView {
     (this.selection.material as THREE.MeshBasicMaterial).opacity = pulse + 0.1;
     goldRing.opacity = redRing.opacity = 0.75 + 0.25 * Math.sin(time * 3.2);
     (this.homeRing.material as THREE.MeshBasicMaterial).opacity = 0.6 + 0.35 * Math.sin(time * 2.4);
-    // On a big map, bands of one or two show only when zoomed in or hovered.
-    const far = this.camera.position.distanceTo(this.controls.target) > this.home.distance * 0.72;
-    this.labels.domElement.classList.toggle("quiet", !!this.board && this.board.radius >= 6 && far);
+    // On a big map, bands of one or two show only when zoomed in or hovered;
+    // gold-mine icons, on any map, only when zoomed in close or hovered.
+    const zoom = this.camera.position.distanceTo(this.controls.target) / this.home.distance;
+    this.labels.domElement.classList.toggle("quiet", !!this.board && this.board.radius >= 6 && zoom > 0.72);
+    this.labels.domElement.classList.toggle("near", zoom < 0.6);
     this.updateHover();
     if (this.territoryDirty && this.g) this.buildTerritory();
     this.camera.position.add(this.jolt);
@@ -1119,8 +1129,12 @@ export class ThreeView implements BoardView {
       this.hover.visible = false;
     }
     if (tile !== this.hovered) {
-      this.hexes[this.hovered]?.band?.label.element.classList.remove("show");
-      this.hexes[tile]?.band?.label.element.classList.add("show");
+      const was = this.hexes[this.hovered];
+      const now = this.hexes[tile];
+      was?.band?.label.element.classList.remove("show");
+      was?.mine?.classList.remove("show");
+      now?.band?.label.element.classList.add("show");
+      now?.mine?.classList.add("show");
     }
     if (tile !== this.hovered || tile >= 0) {
       this.hovered = tile;

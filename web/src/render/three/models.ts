@@ -191,7 +191,7 @@ export function building(kind: number, color: THREE.Color): THREE.Group {
 // of each class present, more for a bigger army, so its size reads at a
 // glance. The band is baked into one mesh, so a full map costs a few dozen
 // draw calls, not thousands.
-export function troops(units: Units, color: THREE.Color): THREE.Group {
+export function troops(units: Units, color: THREE.Color, scale = 2.2): THREE.Group {
   const counts = figures(units);
   const key = `${counts.join(",")}|${color.getHexString()}`;
   let geometry = bands.get(key);
@@ -200,7 +200,7 @@ export function troops(units: Units, color: THREE.Color): THREE.Group {
     bands.set(key, geometry);
   }
   const mesh = new THREE.Mesh(geometry, bandMaterial);
-  mesh.scale.setScalar(1.9);
+  mesh.scale.setScalar(scale);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   const g = new THREE.Group();
