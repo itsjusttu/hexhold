@@ -11,6 +11,7 @@ import { address, call, connect, hasWallet, onAccount, WalletError } from "../ch
 import { config, gnowebUrl } from "../config.ts";
 import { partner, relations } from "../game/diplomacy.ts";
 import { format } from "../game/orders.ts";
+import { seasonNames, seasonOf } from "../game/seasons.ts";
 import { addRules, basicArmy, Building, classes, playerColor, setMySeat, unitTypes, type Units } from "../game/rules.ts";
 import { decodeHex, type Board } from "../game/world.ts";
 import { CommandBar } from "../ui/bar.ts";
@@ -18,6 +19,7 @@ import { BoardHost } from "../ui/board.ts";
 import { clock, dot, external, h, replace, toast } from "../ui/dom.ts";
 import { icon, type IconName } from "../ui/icons.ts";
 import { hudTop, rail, trackTop } from "../ui/hud.ts";
+import { sfx } from "../ui/sfx.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
 import { TurnLog, TurnPlayer } from "../ui/turn.ts";
 
@@ -303,7 +305,11 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     if (!s) return;
     const mine = me();
     const rows = [...s.players].sort((a, b) => b.score - a.score || b.hexes - a.hexes);
+    const shown = watching || Math.min(s.open, s.turns);
+    const time = seasonOf(shown, s.turns);
+    host.season(time);
     replace(turnChip, icon("turn"), h("b", `${Math.min(s.open, s.turns)}/${s.turns}`));
+    turnChip.title = `Turn open for orders · ${seasonNames[time]} on the map (turn ${shown})`;
     if (mine) {
       replace(seatChip, dot(playerColor(mine.player)), h("b", "You"));
       replace(goldChip, icon("gold"), h("b", String(mine.gold)));
@@ -657,6 +663,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     replace(statusLine, h("span.spinner"), h("b", "Confirm in Adena…"), h("small", "One transaction, a fraction of a test GNOT"));
     try {
       await call(pkg, func, args, gas);
+      sfx("turn");
       toast(done, "ok");
       return true;
     } catch (err) {

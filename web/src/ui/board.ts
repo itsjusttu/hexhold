@@ -3,6 +3,7 @@
 
 import { grid } from "../game/hex.ts";
 import { buildings, classes, playerColor, terrains, total } from "../game/rules.ts";
+import { seasons, type Season } from "../game/seasons.ts";
 import type { Board as BoardState } from "../game/world.ts";
 import { FlatView } from "../render/flat/view2d.ts";
 import { webglAvailable, type BoardView } from "../render/view.ts";
@@ -31,6 +32,7 @@ export class BoardHost {
   private reserved = { top: 0, bottom: 0 };
   private anchored = -1;
   private homeTile = -1;
+  private time: Season = "summer";
   private watcher = new ResizeObserver(() => this.measure());
   private follow = (e: Event) => {
     const kind = (e as CustomEvent<"3d" | "2d">).detail;
@@ -98,6 +100,7 @@ export class BoardHost {
     this.view.onUnplan = (k) => this.unplan(k);
     if (this.anchored >= 0) this.view.anchor(this.anchored);
     if (this.homeTile >= 0) this.view.markHome(this.homeTile);
+    this.view.setSeason(this.time);
     this.toggle.textContent = kind === "3d" ? "2D map" : "3D map";
     this.toggle.hidden = kind === "2d" && !webglAvailable();
     this.measure();
@@ -130,6 +133,17 @@ export class BoardHost {
   home(i: number): void {
     this.homeTile = i;
     this.view.markHome(i);
+  }
+
+  // season dresses the map for a time of year, on this view and any it
+  // switches to.
+  season(s: Season): void {
+    // In development, ?season=winter (before the #) shows one season everywhere.
+    const forced = import.meta.env.DEV ? new URLSearchParams(location.search).get("season") : null;
+    if (forced && (seasons as string[]).includes(forced)) s = forced as Season;
+    if (s === this.time) return;
+    this.time = s;
+    this.view.setSeason(s);
   }
 
   // anchor keeps hex i in view on a screen narrower than the map.

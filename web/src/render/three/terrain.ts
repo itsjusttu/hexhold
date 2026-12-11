@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Terrain } from "../../game/rules.ts";
+import { seasonDecl, seasonUniforms, snowColor, snowy } from "./season.ts";
 
 // Ground colours by terrain: grass, forest floor, dry upland, bare rock,
 // gravel around a gold seam, and the paved crown hill.
@@ -63,6 +64,7 @@ function worldVarying(shader: THREE.WebGLProgramParametersWithUniforms, extra = 
 export function groundMaterial(): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 });
   m.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, seasonUniforms);
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -73,7 +75,7 @@ export function groundMaterial(): THREE.MeshStandardMaterial {
         "#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvGround = aGround;\nvGround2 = aGround2;",
       );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vWorld;\nvarying vec3 vGround;\nvarying vec2 vGround2;\n${noise}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vWorld;\nvarying vec3 vGround;\nvarying vec2 vGround2;\n${seasonDecl}\n${noise}`)
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
@@ -87,6 +89,9 @@ export function groundMaterial(): THREE.MeshStandardMaterial {
         vec3 g = mix(c, c * vec3(1.2, 1.13, 0.76), smoothstep(0.5, 0.72, mid));
         g = mix(g, g * vec3(0.74, 0.87, 0.74), smoothstep(0.55, 0.78, 1.0 - mid) * 0.7);
         g = mix(g, vec3(0.43, 0.36, 0.26), smoothstep(0.74, 0.86, fbm(p * 5.3 + 3.0)) * 0.5);
+        g *= uGrass;
+        // the grass turns with the leaves: gold in autumn, dun in winter
+        g = mix(g, uLeaf * dot(g, vec3(0.3, 0.59, 0.11)) * 2.2, uLeafAmt * 0.4);
         // upland: bare earth through thin grass
         vec3 e = mix(c, vec3(0.42, 0.34, 0.24), smoothstep(0.58, 0.78, mid) * 0.7);
         // rock: lichen and lying snow
@@ -98,7 +103,11 @@ export function groundMaterial(): THREE.MeshStandardMaterial {
         vec2 q = fract(p * 3.0);
         vec3 w = c * (0.86 + 0.14 * smoothstep(0.0, 0.06, min(min(q.x, 1.0 - q.x), min(q.y, 1.0 - q.y))));
         float sum = max(1e-3, vGround.x + vGround.y + vGround.z + vGround2.x + vGround2.y);
-        diffuseColor.rgb = (g * vGround.x + e * vGround.y + r * vGround.z + v * vGround2.x + w * vGround2.y) / sum;`,
+        diffuseColor.rgb = (g * vGround.x + e * vGround.y + r * vGround.z + v * vGround2.x + w * vGround2.y) / sum;
+        // winter: snow drifts, thicker on high ground, thin where it blows off
+        float drift = broad * 0.55 + mid * 0.45 + (vWorld.y - 0.12) * 2.5 + vGround.z * 0.2;
+        float lying = uSnow * smoothstep(0.42, 0.54, drift);
+        diffuseColor.rgb = mix(diffuseColor.rgb, ${snowColor} * (0.94 + 0.08 * speck), lying);`,
       );
   };
   return m;
@@ -463,7 +472,7 @@ export function scenery(tiles: { terrain: number }[], position: (i: number) => [
   });
   const merged = parts.length ? mergeGeometries(parts)! : new THREE.BufferGeometry();
   for (const g of parts) g.dispose();
-  const mesh = new THREE.Mesh(merged, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }));
+  const mesh = new THREE.Mesh(merged, snowy(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.9 }), true));
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   return mesh;

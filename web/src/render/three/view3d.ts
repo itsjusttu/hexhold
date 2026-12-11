@@ -9,8 +9,11 @@ import { Animator, ease } from "../anim.ts";
 import type { BoardView, Insets, PlanMark, Target } from "../view.ts";
 import { building, mat, playerColor, scenery, standard, troops } from "./models.ts";
 import { Life } from "./life.ts";
+import { applySeason } from "./season.ts";
+import type { Season } from "../../game/seasons.ts";
 import { ground, Land, scenery as landScenery, sideMaterial, tileHeight } from "./terrain.ts";
 import { Sea } from "./water.ts";
+import { mapSfx } from "../../ui/sfx.ts";
 
 const buildingSpot = new THREE.Vector2(0, -0.3);
 const troopSpot = new THREE.Vector2(0, 0.36);
@@ -62,6 +65,8 @@ export class ThreeView implements BoardView {
   private readonly camera = new THREE.PerspectiveCamera(36, 1, 0.1, 400);
   private readonly controls: OrbitControls;
   private readonly sun = new THREE.DirectionalLight(0xffc690, 3.4);
+  private readonly sky = new THREE.HemisphereLight(0xb3c4d0, 0x544a3c, 1.0);
+  private fogColor = 0xb0bcc6;
   private readonly anim = new Animator();
   private readonly timer = new THREE.Timer();
   private readonly ray = new THREE.Raycaster();
@@ -155,7 +160,8 @@ export class ThreeView implements BoardView {
 
     // A warm low sun and a cool, dim sky fill: long soft shadows, a late
     // afternoon in the north.
-    this.scene.add(new THREE.HemisphereLight(0xb3c4d0, 0x544a3c, 1.0));
+    this.scene.add(this.sky);
+    this.setSeason("summer");
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.radius = 3;
@@ -447,7 +453,7 @@ export class ThreeView implements BoardView {
     this.controls.maxDistance = dist * 1.5;
     this.camera.far = dist * 6;
     // Haze swallows the far sea, so the island floats in its own light.
-    this.scene.fog = new THREE.Fog(0xb0bcc6, dist * 1.2, dist * 3.2);
+    this.scene.fog = new THREE.Fog(this.fogColor, dist * 1.2, dist * 3.2);
     this.camera.updateProjectionMatrix();
   }
 
@@ -638,6 +644,13 @@ export class ThreeView implements BoardView {
 
   private async playOrders(events: GameEvent[]): Promise<void> {
     const runs: Promise<void>[] = [];
+    if (!this.anim.instant) {
+      // one sound for each kind of order, however many there are
+      const kinds = new Set(events.map((e) => e.kind));
+      if (kinds.has(Kind.Recruited)) mapSfx("recruit");
+      if (kinds.has(Kind.Built)) setTimeout(() => mapSfx("build"), 120);
+      if (kinds.has(Kind.Departed)) setTimeout(() => mapSfx("march"), 240);
+    }
     for (const ev of events) {
       switch (ev.kind) {
         case Kind.Recruited: {
@@ -731,6 +744,7 @@ export class ThreeView implements BoardView {
         if (house) await this.anim.tween(400, (k) => house.scale.set(1, Math.max(0.01, 1 - k), 1), ease.out);
       }
       this.setTroops(dest, captured.player, step.after.tiles[dest].units);
+      if (!this.anim.instant) mapSfx("capture");
       // The flag finishes on its own while the turn goes on.
       void this.swapFlag(dest, captured.prev, captured.player);
       await Promise.all([this.claim(dest, captured.player), this.wave(dest, captured.player)]);
@@ -742,6 +756,7 @@ export class ThreeView implements BoardView {
   // volley: every side with archers looses a flight of arrows at the fight.
   private volley(at: THREE.Vector3, fighters: { obj: THREE.Object3D; player: number }[], ev: GameEvent): Promise<void> {
     const flights: Promise<void>[] = [];
+    if (!this.anim.instant && (ev.sides ?? []).some((s) => s.before[2] > 0)) mapSfx("arrows");
     for (const side of ev.sides ?? []) {
       const archers = side.before[2];
       if (archers === 0) continue;
@@ -807,6 +822,7 @@ export class ThreeView implements BoardView {
 
   // fight shakes the fighters, throws sparks and shows the losses.
   private async fight(at: THREE.Vector3, fighters: THREE.Object3D[], ev: GameEvent): Promise<void> {
+    if (!this.anim.instant) mapSfx("fight");
     const homes = fighters.map((f) => f.position.clone());
     const sides = ev.sides ?? [];
     const w = winner(sides);
@@ -969,6 +985,19 @@ export class ThreeView implements BoardView {
         this.targetLabels.push(label);
       }
     }
+  }
+
+  // setSeason dresses the map for a time of year: light, grass, leaves, snow.
+  setSeason(season: Season): void {
+    const l = applySeason(season);
+    this.sun.color.set(l.sun);
+    this.sun.intensity = l.sunPower;
+    this.sky.color.set(l.sky);
+    this.sky.groundColor.set(l.floor);
+    this.sky.intensity = l.fill;
+    this.fogColor = l.fog;
+    if (this.scene.fog) (this.scene.fog as THREE.Fog).color.set(l.fog);
+    this.life.setSnow(season === "winter");
   }
 
   setAutoRotate(on: boolean): void {

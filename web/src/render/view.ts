@@ -1,4 +1,5 @@
 import type { Step } from "../game/events.ts";
+import type { Season } from "../game/seasons.ts";
 import type { Board } from "../game/world.ts";
 
 // A mark for an order the player has planned but not sent.
@@ -39,6 +40,8 @@ export interface BoardView {
   setPlan(marks: PlanMark[], player: number): void;
   select(tile: number, targets: Target[]): void;
   setAutoRotate(on: boolean): void;
+  // setSeason dresses the map for a time of year; it is only a picture.
+  setSeason(season: Season): void;
   // setInsets keeps the map clear of panels covering its edges.
   setInsets(insets: Insets): void;
   // focus aims the camera towards a hex; closeUp moves in on a fight there,

@@ -1,7 +1,7 @@
 // Small signs of life on the map: smoke from every keep's chimney, a guard
-// pacing behind each keep, and a few flocks of birds circling high above.
-// Each kind is one instanced mesh moved in the render loop, so a full map
-// costs three draw calls.
+// pacing behind each keep, a few flocks of birds circling high above, and
+// snow falling in winter. Each kind is one mesh moved in the render loop, so
+// a full map costs four draw calls.
 
 import * as THREE from "three";
 
@@ -15,6 +15,7 @@ const puffs = 6; // per chimney
 const chimney = new THREE.Vector3(0.2, 0.47, 0); // on the keep model
 const flocks = 3;
 const perFlock = 5;
+const flakes = 1200;
 
 export class Life {
   readonly group = new THREE.Group();
@@ -28,6 +29,8 @@ export class Life {
   private readonly s = new THREE.Vector3();
   private readonly up = new THREE.Vector3(0, 1, 0);
   private span = 10; // the radius the birds fly, set to the map
+  private readonly snow: THREE.Points;
+  private readonly flakeSeed = new Float32Array(flakes * 3);
 
   constructor() {
     this.smoke = new THREE.InstancedMesh(
@@ -48,6 +51,22 @@ export class Life {
       this.group.add(mesh);
     }
     this.birds.count = flocks * perFlock;
+
+    for (let k = 0; k < this.flakeSeed.length; k++) this.flakeSeed[k] = Math.random();
+    const flakeGeo = new THREE.BufferGeometry();
+    flakeGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(flakes * 3), 3));
+    this.snow = new THREE.Points(
+      flakeGeo,
+      new THREE.PointsMaterial({ color: 0xffffff, size: 0.07, map: flakeTexture(), transparent: true, opacity: 0.85, depthWrite: false }),
+    );
+    this.snow.frustumCulled = false;
+    this.snow.visible = false;
+    this.group.add(this.snow);
+  }
+
+  // setSnow lets snow fall or stops it.
+  setSnow(on: boolean): void {
+    this.snow.visible = on;
   }
 
   // setKeeps says where the keeps stand and whose they are.
@@ -107,10 +126,28 @@ export class Life {
       }
     }
     this.birds.instanceMatrix.needsUpdate = true;
+
+    if (this.snow.visible) {
+      // Flakes fall through a column over the island, swaying, and start
+      // again at the top.
+      const pos = this.snow.geometry.attributes.position as THREE.BufferAttribute;
+      const a = pos.array as Float32Array;
+      const r = this.span * 1.1;
+      const top = 5;
+      for (let k = 0; k < flakes; k++) {
+        const sx = this.flakeSeed[k * 3], sy = this.flakeSeed[k * 3 + 1], sz = this.flakeSeed[k * 3 + 2];
+        const y = top - ((time * (0.25 + sz * 0.2) + sy * top) % top);
+        a[k * 3] = (sx * 2 - 1) * r + Math.sin(time * 0.9 + k) * 0.12;
+        a[k * 3 + 1] = y;
+        a[k * 3 + 2] = (sz * 2 - 1) * r + Math.cos(time * 0.7 + k * 1.3) * 0.12;
+      }
+      pos.needsUpdate = true;
+    }
   }
 
   dispose(): void {
-    for (const mesh of [this.smoke, this.guards, this.birds]) {
+    (this.snow.material as THREE.PointsMaterial).map?.dispose();
+    for (const mesh of [this.smoke, this.guards, this.birds, this.snow]) {
       mesh.geometry.dispose();
       (mesh.material as THREE.Material).dispose();
     }
@@ -144,4 +181,18 @@ function birdGeometry(): THREE.BufferGeometry {
   const pos = [0, 0, 0.035, -0.11, 0.045, -0.015, 0, 0, -0.035, 0, 0, 0.035, 0, 0, -0.035, 0.11, 0.045, -0.015];
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   return geo;
+}
+
+// flakeTexture is a soft white dot.
+function flakeTexture(): THREE.Texture {
+  const c = document.createElement("canvas");
+  c.width = c.height = 32;
+  const g = c.getContext("2d")!;
+  const r = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  r.addColorStop(0, "rgba(255,255,255,1)");
+  r.addColorStop(0.5, "rgba(255,255,255,0.6)");
+  r.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = r;
+  g.fillRect(0, 0, 32, 32);
+  return new THREE.CanvasTexture(c);
 }

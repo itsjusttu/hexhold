@@ -216,6 +216,7 @@ export class FlatView implements BoardView {
   }
 
   setAutoRotate(): void {}
+  setSeason(): void {}
 
   setInsets(insets: Insets): void {
     this.insets = { ...insets };

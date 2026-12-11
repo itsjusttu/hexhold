@@ -35,12 +35,12 @@ export class CommandBar extends OrderEditor {
     } else {
       this.add({ kind: "R", tile, cls, count: 1 });
     }
-    sfx("order");
+    sfx("recruit");
   }
 
   protected override add(o: Order): void {
     super.add(o);
-    if (o.kind !== "R") sfx("order");
+    if (o.kind !== "R") sfx(o.kind === "B" ? "build" : "order");
   }
 
   private planned(tile: number, cls: number): number {

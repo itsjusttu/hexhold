@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { Building, playerColor as seatColor, Terrain, type Units } from "../../game/rules.ts";
+import { snowy } from "./season.ts";
 
 export const palette = {
   top: [0x9cc463, 0x6d9c48, 0xb9ad62, 0x9b958c, 0xe6c24f, 0xc9b3e8], // by terrain
@@ -32,10 +33,10 @@ const mats = new Map<string, THREE.MeshStandardMaterial>();
 // mat returns a shared flat-shaded material for a colour.
 export function mat(
   color: number | THREE.Color,
-  opts: { emissive?: number; metal?: boolean; double?: boolean } = {},
+  opts: { emissive?: number; metal?: boolean; double?: boolean; snow?: boolean } = {},
 ): THREE.MeshStandardMaterial {
   const c = color instanceof THREE.Color ? color : new THREE.Color(color);
-  const key = `${c.getHexString()}|${opts.emissive ?? ""}|${opts.metal ?? ""}|${opts.double ?? ""}`;
+  const key = `${c.getHexString()}|${opts.emissive ?? ""}|${opts.metal ?? ""}|${opts.double ?? ""}|${opts.snow ?? ""}`;
   let m = mats.get(key);
   if (!m) {
     m = new THREE.MeshStandardMaterial({
@@ -47,6 +48,7 @@ export function mat(
       emissiveIntensity: opts.emissive ? 0.35 : 0,
       side: opts.double ? THREE.DoubleSide : THREE.FrontSide,
     });
+    if (opts.snow) snowy(m);
     mats.set(key, m);
   }
   return m;
@@ -131,15 +133,18 @@ export function standard(color: THREE.Color): THREE.Group {
   return banner(color, 0.55);
 }
 
+// Buildings carry snow in winter.
+const roofs = { snow: true };
+
 export function building(kind: number, color: THREE.Color): THREE.Group {
   const g = new THREE.Group();
-  const stone = mat(palette.stone);
-  const roof = mat(color);
+  const stone = mat(palette.stone, roofs);
+  const roof = mat(color, roofs);
   switch (kind) {
     case Building.Keep: {
       g.add(part(geo.box, stone, [0.5, 0.32, 0.5], [0, 0.16, 0]));
-      g.add(part(geo.box, mat(palette.darkStone), [0.3, 0.5, 0.3], [0, 0.25, 0]));
-      g.add(part(geo.box, mat(palette.darkStone), [0.06, 0.15, 0.06], [0.2, 0.39, 0])); // the chimney
+      g.add(part(geo.box, mat(palette.darkStone, roofs), [0.3, 0.5, 0.3], [0, 0.25, 0]));
+      g.add(part(geo.box, mat(palette.darkStone, roofs), [0.06, 0.15, 0.06], [0.2, 0.39, 0])); // the chimney
       g.add(paint(part(geo.cone4, roof, [0.24, 0.24, 0.24], [0, 0.62, 0], [0, Math.PI / 4, 0])));
       for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
         g.add(part(geo.cyl8, stone, [0.08, 0.44, 0.08], [x * 0.25, 0.22, z * 0.25]));
@@ -151,20 +156,20 @@ export function building(kind: number, color: THREE.Color): THREE.Group {
       break;
     }
     case Building.Farm: {
-      g.add(part(geo.box, mat(palette.straw), [0.5, 0.03, 0.3], [0, 0.015, 0.12]));
-      for (let k = -2; k <= 2; k++) g.add(part(geo.box, mat(0xc9a94a), [0.06, 0.05, 0.28], [k * 0.09, 0.03, 0.12]));
-      g.add(part(geo.box, mat(0xb4794a), [0.26, 0.18, 0.2], [0, 0.09, -0.14]));
+      g.add(part(geo.box, mat(palette.straw, roofs), [0.5, 0.03, 0.3], [0, 0.015, 0.12]));
+      for (let k = -2; k <= 2; k++) g.add(part(geo.box, mat(0xc9a94a, roofs), [0.06, 0.05, 0.28], [k * 0.09, 0.03, 0.12]));
+      g.add(part(geo.box, mat(0xb4794a, roofs), [0.26, 0.18, 0.2], [0, 0.09, -0.14]));
       g.add(paint(part(geo.roof, roof, [0.32, 0.3, 0.22], [0, 0.18, -0.14])));
       break;
     }
     case Building.Tower: {
       g.add(part(geo.cyl8, stone, [0.13, 0.7, 0.13], [0, 0.35, 0]));
-      g.add(part(geo.cyl8, mat(palette.darkStone), [0.16, 0.06, 0.16], [0, 0.7, 0]));
+      g.add(part(geo.cyl8, mat(palette.darkStone, roofs), [0.16, 0.06, 0.16], [0, 0.7, 0]));
       g.add(paint(part(geo.cone8, roof, [0.18, 0.28, 0.18], [0, 0.87, 0])));
       break;
     }
     case Building.Barracks: {
-      g.add(part(geo.box, mat(0xc09a6a), [0.5, 0.2, 0.26], [0, 0.1, 0]));
+      g.add(part(geo.box, mat(0xc09a6a, roofs), [0.5, 0.2, 0.26], [0, 0.1, 0]));
       g.add(paint(part(geo.roof, roof, [0.56, 0.26, 0.5], [0, 0.2, 0], [0, Math.PI / 2, 0])));
       const f = flag(color, 0.32);
       f.position.set(0.22, 0.2, 0.1);
@@ -173,12 +178,12 @@ export function building(kind: number, color: THREE.Color): THREE.Group {
     }
     default: {
       // A plugin building: a palisade around a hut, flying the owner's flag.
-      const wood = mat(0x8a6440);
+      const wood = mat(0x8a6440, roofs);
       for (let k = 0; k < 10; k++) {
         const a = (k / 10) * Math.PI * 2;
         g.add(part(geo.cyl8, wood, [0.04, 0.26, 0.04], [Math.cos(a) * 0.27, 0.13, Math.sin(a) * 0.27]));
       }
-      g.add(part(geo.box, mat(0xb4794a), [0.22, 0.16, 0.2], [0, 0.08, 0]));
+      g.add(part(geo.box, mat(0xb4794a, roofs), [0.22, 0.16, 0.2], [0, 0.08, 0]));
       g.add(paint(part(geo.roof, roof, [0.28, 0.2, 0.24], [0, 0.16, 0])));
       const f = flag(color, 0.36);
       f.position.set(0.12, 0.16, 0.12);

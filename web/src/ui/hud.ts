@@ -2,16 +2,38 @@
 // stats with the turn status under them, wallet) and the rail of drawers on
 // the right edge, always in the same order.
 
-import { h } from "./dom.ts";
+import { h, replace } from "./dom.ts";
 import { icon, type IconName } from "./icons.ts";
+import { setSound, sfx, soundOn } from "./sfx.ts";
 
 export function hudTop(menu: () => void, stats: (HTMLElement | null)[], status: HTMLElement, ...right: HTMLElement[]): HTMLElement {
   return h(
     "header.hud-top",
-    h("div.hud-left", h("button.iconbtn", { onclick: menu, title: "Menu", "aria-label": "Menu" }, icon("menu"))),
+    h("div.hud-left", h("button.iconbtn", { onclick: menu, title: "Menu", "aria-label": "Menu" }, icon("menu")), soundButton()),
     h("div.hud-center", h("div.hud-stats", ...stats), status),
     h("div.hud-right", ...right),
   );
+}
+
+// soundButton turns sound on and off, and follows the choice made elsewhere.
+function soundButton(): HTMLElement {
+  const b = h("button.iconbtn.sound-btn");
+  const draw = () => {
+    if (!b.isConnected && b.dataset.shown) return window.removeEventListener("hexhold:sound", draw);
+    if (b.isConnected) b.dataset.shown = "1";
+    const on = soundOn();
+    replace(b, icon(on ? "sound" : "mute"));
+    b.title = on ? "Sound on" : "Sound off";
+    b.setAttribute("aria-label", b.title);
+    b.classList.toggle("off", !on);
+  };
+  b.onclick = () => {
+    setSound(!soundOn());
+    sfx("tap");
+  };
+  window.addEventListener("hexhold:sound", draw);
+  draw();
+  return b;
 }
 
 interface RailActions {

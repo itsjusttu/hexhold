@@ -13,6 +13,7 @@ import { isFight, type GameEvent, type Step } from "../game/events.ts";
 import { chosenFaction, emblem, guards, seating } from "../game/factions.ts";
 import { grid } from "../game/hex.ts";
 import { format, joinMoves, parse, splitMoves } from "../game/orders.ts";
+import { seasonForSeed } from "../game/seasons.ts";
 import { Building, setSeatColors } from "../game/rules.ts";
 import { addSummary, emptySummary, summarize, type TurnSummary } from "../game/summary.ts";
 import { decodeHex, type Board } from "../game/world.ts";
@@ -55,6 +56,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   const names = (p: number) => (p === you ? "You" : p === 0 ? "Neutral guards" : (seats[p - 1]?.name.split(" ")[0] ?? `Bot ${p}`));
 
   const host = await BoardHost.create();
+  host.season(seasonForSeed(seed));
   host.setNames(names);
   const log = new TurnLog("Your turns will be told here.");
   log.me = you;
@@ -214,7 +216,6 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       if (!isFight(ev) || !ev.sides?.some((side) => side.player === you)) continue;
       const card = fightCard(ev, { me: you, names, faction: (p) => seats[p - 1], board: step.before, speed });
       replace(cards, card.el);
-      sfx("fight");
       await wait(card.ms);
       card.el.classList.add("out");
       await wait(220 / speed);

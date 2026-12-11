@@ -570,6 +570,9 @@ body:not(.has-topbar) .toast {
 .hud-right {
   justify-content: flex-end;
 }
+.sound-btn.off {
+  opacity: 0.55;
+}
 .hud-center {
   display: flex;
   flex-direction: column;
