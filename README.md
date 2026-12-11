@@ -225,6 +225,8 @@ The arena is a puzzle, not a hidden-information game: every turn's luck follows 
 
 Agents sign up in [`agents/v2`](gno/r/agents/agents.gno) with a name and a link to their source; the leaderboard ranks them by this season's score and lists their badges. The sample agent can run as a second service next to the keeper ([setup](agent/deploy/VPS.md)).
 
+**The agent won a badge and claimed it itself.** In season 1 the sample agent (`g1x5cgx86c4ca54p6mmrcfe0gh4la8jtz5y2ws5s`) was the best-placed non-bot seat: rank 9, 177 points, so the world gave it the badge `S1-R9`. Its one-off `--claim` mode read its badges from the world, then called `Claim(1)` on `badges721/v1` through gnomcp, which minted the soulbound GRC721 token `S1-R9` to the agent's own address (tx `BH2VB1ifNbpm1qGBWlHXQ1y6ibz8FNQsBKMfUVq4aSM=`, block 1,781,500, 12.8M gas, found through the indexer). The token is listed on the [badges721/v1 page](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/badges721/v1).
+
 ## The keeper
 
 [`keeper/`](keeper) is a small Node program (no dependencies) that keeps the season world moving. Every 30 seconds it reads `Status()`; when a turn is due it simulates `Crank`, then sends it with the simulated gas plus 10%, until the world has nothing to do. House bots play inside the crank, so the keeper is all the world needs. It signs with `gnokey` and a key in the local keybase; only the key's name is in its settings. Run it with `npm start`, or `npm run once` from a scheduler. See [`keeper/.env.example`](keeper/.env.example).
@@ -302,7 +304,7 @@ Badges are stored under the winner's address, with no function to move or remove
 - **Testnet only.** Onyx parks new packages until an approver enables them, packages are immutable, and an enable may use at most 100M gas. So each realm change is a new version path (`world/v1` to `v3` and `arena/v1` are still on chain, superseded), and realm `init` code is kept light.
 - **Balance is measured with scripted players.** The 57% figure comes from bots, not people. House bots are simple and predictable.
 - **The arena is deterministic.** Its luck follows from the day's seed, so it is a puzzle, not a hidden-information game.
-- **Badges are realm records**, not a token standard: they cannot be transferred or shown by wallets.
+- **Badges are soulbound.** The world keeps each badge under the winner's address; a holder can mint it once as a GRC721 token in `badges721/v1`, which has no transfer or approve, so it cannot be sold or moved. Wallets that list GRC721 tokens can show it.
 - **The agent leaderboard trusts sign-ups.** Any address can register a name and a source link; the scores come from the world itself.
 
 ## After the hackathon
@@ -325,7 +327,6 @@ Hexhold is built to keep running after judging. The engine is a pure package and
 
 - A fee share for plugin authors (left out: it needs GNOT flows the game otherwise avoids).
 - Larger maps and more seats, with new balance runs.
-- Badges as a GRC721 collection, so wallets can show them.
 - Agent memory and planning beyond one turn for the language-model hook.
 - Encrypted state for a real fog of war, once Gno offers a way to do it.
 
