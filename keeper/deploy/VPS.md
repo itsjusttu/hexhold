@@ -113,9 +113,11 @@ systemctl status hexhold-keeper
 |---|---|
 | Watch the log | `journalctl -u hexhold-keeper -f` |
 | Last hour of the log | `journalctl -u hexhold-keeper --since "1 hour ago"` |
-| Low balance warnings | `journalctl -u hexhold-keeper \| grep WARNING` |
+| Warnings (low balance, RPC down or stale) | `journalctl -u hexhold-keeper \| grep WARNING` |
 | Restart | `systemctl restart hexhold-keeper` |
 | Update the keeper | copy the new `keeper.ts` to `/opt/hexhold-keeper/`, then restart |
 | Stop | `systemctl stop hexhold-keeper` |
+
+When the RPC is slow, the log shows `trying again` lines and, if a whole round fails, `WARNING: RPC looks DOWN` or `WARNING: RPC looks STALE` (a lagging node served an older world than one already seen). The keeper then waits longer between rounds, up to 5 minutes, and logs `RPC OK again` when it recovers. `HEXHOLD_RPC` can list several URLs, comma-separated, as fallbacks.
 
 systemd restarts the keeper 10 seconds after any crash, and starts it again when the server reboots.
