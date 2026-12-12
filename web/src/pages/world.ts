@@ -397,6 +397,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const mine = me();
     const shown = rows.slice(0, 12);
     if (mine && !shown.includes(mine)) shown.push(mine);
+    const people = s.players.filter((p) => !p.bot).length;
     const allies = new Set(mine ? relations(s, mine.player).pacts.map((p) => p.other) : []);
     replace(
       standings,
@@ -417,7 +418,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
           h("span.standing-stat.score", { title: "Score" }, icon("score"), String(p.score)),
         ),
       ),
-      h("p.muted.small", `${s.players.filter((p) => !p.bot).length} people, ${s.players.filter((p) => p.bot).length} house bots. `, external(gnowebUrl(config.world), "Full standings on gnoweb")),
+      h("p.muted.small", `${people} ${people === 1 ? "person" : "people"}, ${s.players.length - people} house bots. `, external(gnowebUrl(config.world), "Full standings on gnoweb")),
     );
   }
 
@@ -701,7 +702,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
         h(
           "div.pact-row",
           h("span", external(gnowebUrl(config.world, `season/${r.season}`), `Season ${r.season}`), h("span.muted", ` · ${r.turns} turns`)),
-          h("span.muted", `won by ${r.winner === address() ? "you" : r.leader}, ${r.score} pts`),
+          h("span.muted", `won by ${r.winner && r.winner === address() ? "you" : r.leader}, ${r.score} pts`),
         ),
       ),
     );
