@@ -8,7 +8,6 @@
 import { arena, type ArenaTurn } from "../chain/realms.ts";
 import { ChainError } from "../chain/rpc.ts";
 import { builtin, slowAfterMs, when } from "../chain/snapshot.ts";
-import { call, hasWallet, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
 import { isFight, type GameEvent, type Step } from "../game/events.ts";
 import { chosenFaction, emblem, guards, seating } from "../game/factions.ts";
@@ -28,6 +27,7 @@ import { hudTop, rail, trackTop } from "../ui/hud.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
 import { resultScreen } from "../ui/result.ts";
 import { FallbackTag } from "../ui/fallback.ts";
+import { recordPanel } from "../ui/record.ts";
 import { playRecorded } from "../ui/recorded.ts";
 import { sfx } from "../ui/sfx.ts";
 import { TurnLog, TurnPlayer } from "../ui/turn.ts";
@@ -514,29 +514,6 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     const me = sim.players.find((p) => p.player === you)!;
     const fallen = me.hexes === 0;
     sfx(!fallen && sim.rank === 1 ? "win" : "lose");
-    const record = (box: HTMLElement): HTMLElement => {
-      const button = () => h("button.btn-wood", { onclick: () => void go() }, icon("chain"), h("span", "Record on chain"));
-      const go = async () => {
-        if (!hasWallet()) {
-          replace(box, h("p.muted", "Recording needs the ", external("https://adena.app", "Adena wallet"), ` on ${config.chainName}. The link already replays this exact battle.`));
-          return;
-        }
-        replace(box, h("span.spinner"), " Confirm the transaction in Adena…");
-        try {
-          const sent = await call(config.arena, "Record", [seed, joinMoves(moves)], 300_000_000);
-          const id = /\((\d+) int\)/.exec(sent.result)?.[1];
-          replace(
-            box,
-            h("p.ok", id ? `Recorded as battle #${id}.` : "Recorded on chain."),
-            external(gnowebUrl(config.arena, id ? `game/${id}` : ""), id ? "See the official replay" : "See the arena on gnoweb"),
-            h("p.muted.small", `Transaction ${sent.hash}`),
-          );
-        } catch (err) {
-          replace(box, h("p.error", err instanceof WalletError ? err.message : `Recording failed: ${(err as Error).message}`), button());
-        }
-      };
-      return h("div", button(), h("p.muted.small", "Optional: one testnet transaction makes this the official replay on Gno.land."));
-    };
     const standings = [...sim.players].sort((a, b) => b.score - a.score || b.hexes - a.hexes);
     const screen = resultScreen({
       place: sim.rank,
@@ -554,7 +531,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       link: location.href.split("#")[0] + url(),
       map: host.view.snapshot(),
       again: `#/arena/${randomSeed()}`,
-      record,
+      record: (box) => recordPanel(box, seed, joinMoves(moves)),
       watch: () => void watchAll(),
     });
     stage.append(screen.el);

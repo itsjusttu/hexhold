@@ -23,7 +23,7 @@ export interface ResultInfo {
   link: string;
   map: HTMLCanvasElement;
   again: string; // the address of a new battle
-  record: (box: HTMLElement) => HTMLElement; // the record button and its outcome
+  record: (box: HTMLElement) => void; // fills in the record button and its outcome
   watch: () => void;
 }
 
@@ -40,7 +40,7 @@ export function resultScreen(r: ResultInfo): { el: HTMLElement; close: () => voi
     h("div.result-stat", { title: label }, icon(name), h("b", String(value)), h("small", label));
   const t = r.totals;
   const recordBox = h("div.record");
-  recordBox.append(r.record(recordBox));
+  r.record(recordBox);
 
   const el = h(
     "div.result-screen",

@@ -54,6 +54,11 @@ export class Rpc {
   // down, times out or answers 5xx is tried again, with growing waits, and
   // the next node in the list gets its turn.
   async query(path: string, data: string): Promise<string> {
+    return new TextDecoder().decode(await this.raw(path, new TextEncoder().encode(data)));
+  }
+
+  // raw is query on bytes, for the paths that speak protobuf.
+  async raw(path: string, data: Uint8Array): Promise<Uint8Array> {
     let last = "";
     for (let k = 0; k < tries; k++) {
       if (k > 0) {
@@ -78,7 +83,7 @@ export class Rpc {
     throw new ChainError(`The testnet is not answering (${last}). Try again in a minute.`, false, true);
   }
 
-  private async once(url: string, path: string, data: string): Promise<string> {
+  private async once(url: string, path: string, data: Uint8Array): Promise<Uint8Array> {
     let res: Response;
     try {
       res = await fetch(url, {
@@ -93,14 +98,15 @@ export class Rpc {
     if (res.status >= 500 || res.status === 429) throw new Retry(`HTTP ${res.status}`);
     if (!res.ok) throw new ChainError(`The node answered HTTP ${res.status}`);
     const body = await res.json().catch(() => null);
-    const out = body?.result?.response?.ResponseBase;
+    const answer = body?.result?.response;
+    const out = answer?.ResponseBase;
     if (!out) throw new Retry(body?.error?.message ?? body?.error?.data ?? "no answer");
     if (out.Error) {
       const log: string = out.Log ?? "";
       if (/deadline exceeded|timeout/i.test(log)) throw new Retry("node timeout");
       throw new ChainError(cleanLog(log) || "The query failed", /package not found/.test(log));
     }
-    return fromBase64(out.Data ?? "");
+    return fromBase64(out.Data ?? answer.Value ?? "");
   }
 
   // eval calls a realm function that returns one string and gives back that
@@ -167,16 +173,12 @@ function cleanLog(log: string): string {
   return (m?.[1] ?? "").trim().slice(0, 300);
 }
 
-function toBase64(s: string): string {
-  const bytes = new TextEncoder().encode(s);
+function toBase64(bytes: Uint8Array): string {
   let bin = "";
   for (const b of bytes) bin += String.fromCharCode(b);
   return btoa(bin);
 }
 
-function fromBase64(s: string): string {
-  const bin = atob(s);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new TextDecoder().decode(bytes);
+function fromBase64(s: string): Uint8Array {
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 }

@@ -5,6 +5,7 @@ const env = import.meta.env;
 const owner = "g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj";
 
 export const config = {
+  owner,
   // VITE_RPC may list several nodes, comma-separated: reads fall back to the
   // next one when a node is down. Adena is given the first. The default has
   // a second Onyx node behind another address.

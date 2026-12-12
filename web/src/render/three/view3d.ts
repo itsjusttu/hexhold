@@ -1069,8 +1069,14 @@ export class ThreeView implements BoardView {
   }
 
   snapshot(): HTMLCanvasElement {
+    // Drawn from the usual spot, wherever the camera is: it may still be
+    // flying in, or be close to a fight.
+    const camera = this.camera.clone();
+    camera.position.copy(this.home.target).addScaledVector(this.home.dir, this.home.distance);
+    camera.lookAt(this.home.target);
+    camera.updateMatrixWorld();
     // Copy right after drawing: the WebGL buffer is cleared once shown.
-    this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, camera);
     const src = this.renderer.domElement;
     const c = document.createElement("canvas");
     c.width = src.width;

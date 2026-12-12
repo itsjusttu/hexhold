@@ -96,7 +96,7 @@ There is no backend and no database. The web client reads the realms over the pu
 
 ## How to play
 
-**Quick battle (no wallet).** In the web client, or in gnoweb at `arena/v3`. Each turn, give up to eight orders (march, recruit, build), or let a bot fill them in. After 12 turns, one `Record` transaction makes the battle official, with its own numbered replay.
+**Quick battle (no wallet).** In the web client, or in gnoweb at `arena/v3`. Each turn, give up to eight orders (march, recruit, build), or let a bot fill them in. After 12 turns, one `Record` transaction makes the battle official, with its own numbered replay ([battle 1](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v3:game/1)).
 
 **Season world (Adena).** Install Adena, switch it to Onyx, and get test GNOT from the [faucet](https://faucet.gno.land). On the Season world page:
 
@@ -201,6 +201,10 @@ gnokey maketx call -pkgpath $W -func Play -args T+1 -args NEXT_COMMITMENT -args 
 # Offer peace to player 5 (or accept their offer).
 gnokey maketx call -pkgpath $W -func Propose -args 5 -gas-wanted 20000000 -gas-fee 20000ugnot $NET mykey
 
+# Make a finished quick battle official. MOVES is the last part of the battle's link.
+gnokey maketx call -pkgpath ${W%world/v5}arena/v3 -func Record -args SEED -args MOVES \
+  -gas-wanted 900000000 -gas-fee 900000ugnot $NET mykey
+
 # Anyone: resolve the next due turn.
 gnokey maketx call -pkgpath $W -func Crank -args 128 -gas-wanted 500000000 -gas-fee 500000ugnot $NET mykey
 ```
@@ -213,6 +217,7 @@ gnokey maketx call -pkgpath $W -func Crank -args 128 -gas-wanted 500000000 -gas-
 - Each turn shows what happened, with every fight in full. Links fill in what a bot would do in your place, skip a turn, or let a bot finish the battle, which shows a whole battle with its fights in one click.
 - When the battle is over, `Record(seed, orders)` replays it on chain and stores it as an official, numbered battle with its own replay pages (`game/N`, `game/N/T`).
 - Everyone gets the same map each day (seed `day-YYYYMMDD`), so the day's best scores compare.
+- `Record` replays all 12 turns in one transaction, so it is the dearest call in the game: 565-707M gas over seven simulated battles, and 632M (block 1,803,467) for battle 1, plus about 0.2 GNOT of storage deposit.
 - `Simulate(seed, orders)` returns the last turn as JSON (world before and after, events, the bot's suggestion), for the web client.
 
 The arena is a puzzle, not a hidden-information game: every turn's luck follows from the seed, so anyone can try moves in advance. The season world is where orders are hidden.
@@ -246,7 +251,7 @@ Anyone else can crank too: `Crank` is public and costs only gas.
 [`web/`](web) is a Vite and TypeScript app with a three.js low-poly map. It has no backend: every read is a free query to the RPC node (`vm/qeval`), and transactions go through the Adena wallet.
 
 - **Landing page:** plays the latest resolved turns of the season world from the chain, with a check that each replay matches the stored hash.
-- **Quick battle:** plays the arena with no wallet. Each turn is one `Simulate` query; the client animates the events the chain returns. One `Record` transaction stores the finished battle. A battle's link holds its seed and moves, so anyone who opens it sees the same battle.
+- **Quick battle:** plays the arena with no wallet. Each turn is one `Simulate` query; the client animates the events the chain returns. One `Record` transaction stores the finished battle; the client first simulates it on the node (no key needed) and shows the cost before Adena opens. A battle's link holds its seed and moves, so anyone who opens it sees the same battle.
 - **Season world:** the live map, standings, a countdown to the next epoch, and every resolved turn as a replay with a shareable link. Players join (with plugin units if they like), offer and answer peace, and play through Adena. Orders are hashed in the browser (the same hash as `commit.Hash`) and kept in local storage until the next epoch reveals them. Past seasons and your badges are listed under the standings.
 - **No WebGL:** a flat canvas map with the same animations, also available from a switch on the map.
 - **Seasons, sound and music:** a world season runs spring to winter by turn (a picture only; the rules do not change). Every sound and all the music are played by WebAudio from code: no audio files, no third-party assets. The music is a calm folk loop in D dorian (drone, lyre, frame drum, strings, a soft horn) drawn bar by bar from a seeded random walk, with a battle layer that fades in when fights resolve and a short sting for a win or a loss. It loads (6 KB) after the first tap, sits under the sound effects, rests while the tab is hidden, and has its own switch next to the sound switch. Sound and music start off on phones.

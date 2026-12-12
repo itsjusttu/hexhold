@@ -6,6 +6,7 @@ import type { RulesJson } from "../game/rules.ts";
 import { decodeHex } from "../game/world.ts";
 import { lag } from "./fresh.ts";
 import { pause, quote, Rpc, setHealth } from "./rpc.ts";
+import { simulate } from "./simulate.ts";
 
 export const rpc = new Rpc(config.rpcs);
 
@@ -132,6 +133,10 @@ export interface ArenaTurn {
 
 export const arena = {
   simulate: (seed: string, moves: string) => rpc.json<ArenaTurn>(config.arena, `Simulate(${quote(seed)}, ${quote(moves)})`),
+  // recordCost measures Record for a finished battle. It costs the same for
+  // everyone, so it is simulated as the realm's deployer: a newcomer's
+  // account cannot be simulated before its first transaction.
+  recordCost: (seed: string, moves: string) => simulate(rpc, config.owner, config.arena, "Record", [seed, moves]),
 };
 
 // nextEpoch is when the open epoch ends, in unix seconds.
