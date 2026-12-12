@@ -4,7 +4,7 @@ A free-to-play territory strategy game on a hex map shared by all players, built
 
 [![The last turn of a quick battle: six orders, a fight, a win](docs/img/hexhold.gif)](https://hexhold-sigma.vercel.app)
 
-**[Watch the 2-minute demo](https://youtu.be/ALuR-Kzgmy0)** (1:57, English captions, no voice)
+**[Watch the 2-minute demo](https://youtu.be/Y9BEP-mKrq0)** (2:00, English captions, no voice)
 
 *The last turn of a quick battle, recorded on chain as [battle 1](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v3:game/1). **[Play one now](https://hexhold-sigma.vercel.app): no wallet, no sign-up.***
 

@@ -1,6 +1,6 @@
 # Demo video: storyboard
 
-The final cut is live: <https://youtu.be/ALuR-Kzgmy0> (1:57, English captions, no voice). This page is the plan it was cut from.
+The final cut is live: <https://youtu.be/Y9BEP-mKrq0> (2:00, English captions, no voice). This page is the plan it was cut from.
 
 Length 2:00. Screen recording only, no voice, English captions burned in. The
 captions are also in [captions.srt](demo/captions.srt), timed to this
