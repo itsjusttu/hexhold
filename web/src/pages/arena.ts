@@ -7,6 +7,7 @@
 
 import { arena, type ArenaTurn } from "../chain/realms.ts";
 import { ChainError } from "../chain/rpc.ts";
+import { builtin, slowAfterMs, when } from "../chain/snapshot.ts";
 import { call, hasWallet, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
 import { isFight, type GameEvent, type Step } from "../game/events.ts";
@@ -26,6 +27,8 @@ import { icon, unitIcons } from "../ui/icons.ts";
 import { hudTop, rail, trackTop } from "../ui/hud.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
 import { resultScreen } from "../ui/result.ts";
+import { FallbackTag } from "../ui/fallback.ts";
+import { playRecorded } from "../ui/recorded.ts";
 import { sfx } from "../ui/sfx.ts";
 import { TurnLog, TurnPlayer } from "../ui/turn.ts";
 
@@ -39,6 +42,8 @@ export function randomSeed(): string {
   const w = words[Math.floor(Math.random() * words.length)];
   return `${w}-${Math.floor(Math.random() * 9000 + 1000)}`;
 }
+
+const retryMs = 15_000;
 
 export async function arenaPage(root: HTMLElement, args: string[]): Promise<() => void> {
   const seed = args[0] || dailySeed();
@@ -303,10 +308,85 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     toast("A house bot planned your turn. Change it or end the turn.");
   }
 
+  // ---- while the testnet is slow ----
+
+  // After slowAfterMs without an answer, a recorded battle plays behind the
+  // loading screen, under a tag that says so. The chain keeps being asked; as
+  // soon as it answers, the recorded battle stops and the real one opens.
+  const tag = new FallbackTag();
+  let recording: Promise<void> | null = null;
+  let recordingOn = false;
+  let down = false; // the chain has failed to answer: the tag says so
+  let alive = true; // the page is still open
+  let retry = 0; // the timer of the next try after a failed one
+
+  function recordedTag(b: Awaited<ReturnType<typeof builtin>>["battle"]): void {
+    const why = down ? "Onyx testnet is not answering" : "Onyx testnet is slow";
+    const hold = down ? "Showing it until the chain answers." : "Your battle opens as soon as the chain answers.";
+    if (b.record) {
+      tag.set(
+        h("b", why),
+        " — watching a recorded on-chain battle (",
+        external(gnowebUrl(config.arena, `game/${b.record.id}`), `battle #${b.record.id}`),
+        `, tx ${b.record.tx.slice(0, 8)}…). ${hold}`,
+      );
+    } else {
+      tag.set(h("b", why), ` — watching a real battle captured from the arena realm (${when(b.at)}), not yet recorded on chain. ${hold}`);
+    }
+  }
+
+  // A recorded battle is nobody's own: every seat is named by its faction.
+  const recordedNames = (p: number) => (p === 0 ? "Neutral guards" : (seats[p - 1]?.name.split(" ")[0] ?? `Bot ${p}`));
+
+  function showRecorded(): void {
+    if (!alive) return;
+    if (recording) {
+      void builtin().then((m) => recordingOn && recordedTag(m.battle));
+      return;
+    }
+    recordingOn = true;
+    recording = (async () => {
+      let b;
+      try {
+        b = (await builtin()).battle;
+      } catch {
+        recordingOn = false;
+        return; // no snapshot: the loading screen stays
+      }
+      if (!recordingOn) return;
+      recordedTag(b);
+      host.season(seasonForSeed(b.seed));
+      host.setNames(recordedNames);
+      while (recordingOn) {
+        await playRecorded(host, player, b, recordedNames, () => !recordingOn);
+      }
+    })();
+  }
+
+  // stopRecorded ends the recorded battle and waits until it has let go of the board.
+  async function stopRecorded(): Promise<void> {
+    if (!recording) return;
+    recordingOn = false;
+    tag.clear();
+    player.skip();
+    await recording;
+    recording = null;
+    host.season(time);
+    host.setNames(names);
+    log.clear("Your turns will be told here.");
+  }
+
+  // load opens the battle. While the testnet does not answer it tries again
+  // every retryMs, so the page needs no click to recover.
   async function load(): Promise<void> {
+    clearTimeout(retry);
     setBusy(true, "Reading the battle from the chain…");
+    const slow = window.setTimeout(showRecorded, slowAfterMs);
     try {
-      const next = await arena.simulate(seed, joinMoves(moves));
+      const next = await arena.simulate(seed, joinMoves(moves)).finally(() => clearTimeout(slow));
+      down = false;
+      await stopRecorded();
+      if (!alive) return;
       const first = decodeHex(next.after);
       host.anchor(first.tiles.findIndex((t) => t.owner === you && t.building === Building.Keep));
       host.show(first);
@@ -316,8 +396,20 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
       }
       if (!moves.length && !localStorage.getItem("hexhold:tutorial")) tutorial(first);
     } catch (err) {
+      if (!alive) return;
+      const again = h("button.link", { onclick: () => void load() }, "Try now");
+      if (err instanceof ChainError && err.network) {
+        // No answer at all: the recorded battle plays instead of a dead page.
+        down = true;
+        showRecorded();
+        say("Onyx testnet is not answering, retrying…", true, again);
+        retry = window.setTimeout(() => void load(), retryMs);
+        return;
+      }
+      await stopRecorded();
       setBusy(false);
-      say(failure("load the battle", err), false, h("button.link", { onclick: () => void load() }, "Try again"));
+      endButton.disabled = true; // there is no battle to play
+      say(failure("load the battle", err), false, again);
     }
   }
 
@@ -377,9 +469,13 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     host.view.setPlan([], you);
     setBusy(true, `Gno is resolving turn ${next.length}…`);
     let result: ArenaTurn;
+    // The turn is a free query on a public node: when it is slow, say so.
+    const slow = window.setTimeout(() => busy && say(`Onyx testnet is slow — still resolving turn ${next.length}…`, true), slowAfterMs);
     try {
       result = await arena.simulate(seed, joinMoves(next));
+      clearTimeout(slow);
     } catch (err) {
+      clearTimeout(slow);
       setBusy(false);
       bar.render();
       say(failure(`resolve turn ${next.length}; your orders are kept`, err), false, h("button.link", { onclick: () => void endTurn() }, "Try again"));
@@ -476,9 +572,14 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
   bar.onChange = () => renderStats();
   if (import.meta.env.DEV) Object.assign(window, { hexhold: { host, bar, board: () => board, grid } });
 
-  await load();
+  void load(); // not awaited: the page can be left while the chain is slow
 
   return () => {
+    alive = false;
+    clearTimeout(retry);
+    recordingOn = false;
+    player.skip();
+    tag.dispose();
     window.removeEventListener("keydown", keys);
     setSeatColors(null);
     host.dispose();

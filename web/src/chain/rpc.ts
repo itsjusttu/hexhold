@@ -32,7 +32,7 @@ export function setHealth(h: Health): void {
 }
 
 const tries = 4; // per read, spread over the nodes
-const timeoutMs = 25_000; // an arena Simulate can take a while on a busy node
+const defaultTimeoutMs = 25_000; // an arena Simulate can take a while on a busy node
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Retry marks a failure worth another try: the node, not the query, failed.
@@ -41,9 +41,13 @@ class Retry extends Error {}
 export class Rpc {
   readonly urls: string[];
   private next = 0; // the node that answered last
+  private readonly timeoutMs: number;
 
-  constructor(urls: string[]) {
+  // timeoutMs is how long one try may take; scripts that capture a whole
+  // battle allow more than a page does.
+  constructor(urls: string[], timeoutMs = defaultTimeoutMs) {
     this.urls = urls;
+    this.timeoutMs = timeoutMs;
   }
 
   // query runs an ABCI query and returns its data as text. A node that is
@@ -81,7 +85,7 @@ export class Rpc {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "abci_query", params: { path, data: toBase64(data) } }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(this.timeoutMs),
       });
     } catch (err) {
       throw new Retry((err as Error).name === "TimeoutError" ? "timed out" : "no connection");

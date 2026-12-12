@@ -265,7 +265,7 @@ npm test
 npm run build   # static files in web/dist, for Vercel or any static host
 ```
 
-To use a local gnodev, copy `.env.example` to `.env.development.local`. `npm run capture -- <rpc>` refreshes the test fixtures from a chain.
+To use a local gnodev, copy `.env.example` to `.env.development.local`. `npm run capture -- <rpc>` refreshes the test fixtures from a chain. `npm run snapshot` refreshes the snapshot that ships with the app (see [Limitations](#limitations)).
 
 ## Balance
 
@@ -301,6 +301,7 @@ Badges are stored under the winner's address, with no function to move or remove
 - **Running the world costs about 30 GNOT a day** in crank gas, paid by whoever cranks (the keeper). On testnet the faucet covers it; on a real network it would need a sponsor or a fee.
 - **Results arrive one epoch late.** A turn sealed in epoch *k* is revealed in *k+1* and resolves from *k+2*. That is the price of one transaction per epoch.
 - **Someone has to crank.** Turns resolve only when `Crank` is called. The keeper, its backup and any player can do it, but if nobody does, the world waits.
+- **A slow testnet shows saved data.** There is no backend, so the client depends on public Onyx nodes. When they take more than 8 seconds or do not answer, the landing page and the season world show a snapshot of earlier chain data (read only), and a quick battle that is still loading plays a battle captured earlier from the arena realm. Each is labelled on screen with its time, and live data replaces it as soon as the chain answers. Playing needs the live chain.
 - **Testnet only.** Onyx parks new packages until an approver enables them, packages are immutable, and an enable may use at most 100M gas. So each realm change is a new version path (`world/v1` to `v3` and `arena/v1` are still on chain, superseded), and realm `init` code is kept light.
 - **Balance is measured with scripted players.** The 57% figure comes from bots, not people. House bots are simple and predictable.
 - **The arena is deterministic.** Its luck follows from the day's seed, so it is a puzzle, not a hidden-information game.

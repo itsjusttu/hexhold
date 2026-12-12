@@ -6,7 +6,8 @@
 
 import { commitment, newSalt } from "../chain/commit.ts";
 import { badgeNFTs, badgeTokenId, nextEpoch, rpc, world, type Badge, type PastSeason, type WorldPlayer, type WorldReplay, type WorldStatus } from "../chain/realms.ts";
-import { ChainError } from "../chain/rpc.ts";
+import { ChainError, pause as sleep } from "../chain/rpc.ts";
+import { remember, slowAfterMs, snapshot, when } from "../chain/snapshot.ts";
 import { address, call, connect, hasWallet, onAccount, WalletError } from "../chain/wallet.ts";
 import { config, gnowebUrl } from "../config.ts";
 import { partner, relations } from "../game/diplomacy.ts";
@@ -19,6 +20,7 @@ import { BoardHost } from "../ui/board.ts";
 import { clock, dot, external, h, replace, toast } from "../ui/dom.ts";
 import { icon, type IconName } from "../ui/icons.ts";
 import { hudTop, rail, trackTop } from "../ui/hud.ts";
+import { FallbackTag } from "../ui/fallback.ts";
 import { sfx } from "../ui/sfx.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
 import { TurnLog, TurnPlayer } from "../ui/turn.ts";
@@ -44,7 +46,7 @@ function writeSealed(s: WorldStatus, who: string, turn: number, v: Sealed): void
 }
 
 // What the player can do right now.
-type Phase = "replay" | "connect" | "join" | "seal" | "reveal" | "sealed" | "over";
+type Phase = "stale" | "replay" | "connect" | "join" | "seal" | "reveal" | "sealed" | "over";
 
 const places = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 
@@ -72,6 +74,12 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   let honorSeason = 0;
   let lastRefresh = 0;
   let gnot = -1; // the connected account's balance, -1 until known
+  // While the chain is slow or down the page shows a snapshot of it, read
+  // only and tagged, and keeps asking. stale says which one, and since when.
+  let stale: { at: number; source: "saved" | "built-in" } | null = null;
+  let down = false; // the chain has failed to answer, not just been slow
+  let inflight: Promise<void> | null = null;
+  const tag = new FallbackTag();
 
   // ---- the screen ----
 
@@ -146,21 +154,33 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   bar.onChange = () => renderAction();
   host.onRemount = () => bar.render();
 
-  // Plugin types come first, so every name and price below knows them.
-  try {
-    addRules(await world.rules());
-  } catch {
-    // keep the built-in types
-  }
+  // Plugin types are read alongside the season; the names that need them are
+  // drawn again when they arrive. Without them the built-in types are used.
+  const rulesRead = world.rules().then((r) => (addRules(r), true), () => false);
   const army: Units = [...basicArmy];
 
   // ---- reading the chain ----
 
-  async function refresh(): Promise<void> {
+  // refresh reads the season and the map. Only one read runs at a time: a
+  // slow node is asked once, not once every poll.
+  function refresh(): Promise<void> {
+    return (inflight ??= read().finally(() => (inflight = null)));
+  }
+
+  async function read(): Promise<void> {
     lastRefresh = Date.now();
-    status = await world.status();
-    if (status.starting) throw new NotStarted();
-    current = decodeHex(await world.state(status.resolved));
+    const s = await world.status();
+    if (s.starting) throw new NotStarted();
+    const hex = await world.state(s.resolved);
+    remember("world", { at: Math.floor(Date.now() / 1000), status: s, state: hex });
+    status = s;
+    current = decodeHex(hex);
+    if (stale) {
+      stale = null;
+      down = false;
+      tag.clear();
+      slotKey = "";
+    }
     if (watching === 0 && !busy) host.show(current);
     syncSeat();
     renderAll();
@@ -173,7 +193,43 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   // poll refreshes in the background. A failure shows as the slow-testnet
   // banner; the next poll tries again.
   function poll(): void {
-    refresh().catch((err) => console.warn("refresh:", (err as Error).message));
+    refresh().catch((err) => {
+      console.warn("refresh:", (err as Error).message);
+      if (stale && alive) {
+        down = true;
+        showTag();
+      }
+    });
+  }
+
+  function showTag(): void {
+    if (!stale) return tag.clear();
+    tag.set(
+      h("b", `Snapshot from ${when(stale.at)}`),
+      stale.source === "built-in" ? " (saved with the app)" : "",
+      down ? ` — ${config.chainName} is not answering, retrying…` : " — live data loading…",
+      " Read only.",
+    );
+  }
+
+  // showSnapshot puts the last good read up (or the one saved with the app)
+  // while the live read goes on; the live read replaces it when it arrives.
+  async function showSnapshot(failed: boolean, live: Promise<void>): Promise<void> {
+    down = failed;
+    const shown = await snapshot("world");
+    status = shown.snap.status;
+    current = decodeHex(shown.snap.state!);
+    stale = { at: shown.snap.at, source: shown.source };
+    host.show(current);
+    syncSeat();
+    renderAll();
+    showTag();
+    live.catch(() => {
+      if (stale && alive) {
+        down = true;
+        showTag();
+      }
+    });
   }
 
   // syncSeat gives the person's seat its own colour, marks their keep and,
@@ -235,6 +291,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   function phase(): Phase {
     const s = status;
     const who = address();
+    if (stale) return "stale";
     if (watching) return "replay";
     if (!s || !who) return "connect";
     if (!me()) return "join";
@@ -272,6 +329,9 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const r = results();
     const due = r ? (r.at > Date.now() / 1000 ? `Turn ${r.turn} results in ${clock(r.at - Date.now() / 1000)}` : `Turn ${r.turn} results any moment`) : "";
     switch (p) {
+      case "stale":
+        line("chain", "Snapshot · read only", `Saved ${stale ? when(stale.at) : ""}; the live season loads when the chain answers`, "wait");
+        break;
       case "replay":
         line("play", `Replay · turn ${watching}`, verdict.dataset.ok === "1" ? "✓ recomputed, matches the chain" : "read from the chain", "replay");
         break;
@@ -443,6 +503,9 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     };
     action.hidden = false;
     switch (p) {
+      case "stale":
+        look("chain", "Read only", { disabled: true });
+        break;
       case "replay":
         look("globe", "Live");
         break;
@@ -758,9 +821,18 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   });
 
   try {
-    await refresh();
+    const first = refresh();
+    first.catch(() => {}); // seen below, or by the snapshot
+    const outcome = await Promise.race([first.then(() => "live" as const, (err: unknown) => err), sleep(slowAfterMs).then(() => "slow" as const)]);
+    if (outcome === "slow") await showSnapshot(false, first);
+    else if (outcome !== "live") {
+      if (outcome instanceof ChainError && outcome.network) await showSnapshot(true, first);
+      else throw outcome;
+    }
+    void rulesRead.then((ok) => ok && alive && renderAll());
   } catch (err) {
     stopAccount();
+    tag.dispose();
     host.dispose();
     const starting = err instanceof NotStarted;
     if (!starting && !(err instanceof ChainError && err.missing)) throw err;
@@ -804,6 +876,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
 
   return () => {
     alive = false;
+    tag.dispose();
     setMySeat(0);
     clearInterval(clockTimer);
     clearInterval(pollTimer);
