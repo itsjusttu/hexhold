@@ -4,7 +4,7 @@
 // drawers for the standings, the replays and treaties. Orders are hashed in the browser and kept here until they are
 // revealed in the next epoch.
 
-import { commitment, newSalt } from "../chain/commit.ts";
+import { commitment, newSalt, tooLong } from "../chain/commit.ts";
 import { badgeNFTs, badgeTokenId, nextEpoch, rpc, world, type Badge, type PastSeason, type WorldPlayer, type WorldReplay, type WorldStatus } from "../chain/realms.ts";
 import { ChainError, pause as sleep } from "../chain/rpc.ts";
 import { remember, slowAfterMs, snapshot, when } from "../chain/snapshot.ts";
@@ -12,6 +12,7 @@ import { address, call, connect, hasWallet, onAccount, WalletError } from "../ch
 import { config, gnowebUrl } from "../config.ts";
 import { partner, relations } from "../game/diplomacy.ts";
 import { format } from "../game/orders.ts";
+import { backupText, dropSealed, readSealed, restore, settle, unrevealed, writeSealed, type Seat, type Sealed } from "../game/sealed.ts";
 import { seasonNames, seasonOf } from "../game/seasons.ts";
 import { addRules, basicArmy, Building, classes, playerColor, setMySeat, unitTypes, type Units } from "../game/rules.ts";
 import { decodeHex, type Board } from "../game/world.ts";
@@ -23,26 +24,16 @@ import { hudTop, rail, trackTop } from "../ui/hud.ts";
 import { FallbackTag } from "../ui/fallback.ts";
 import { sfx } from "../ui/sfx.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
+import { backupSheet, restoreSheet } from "../ui/sealed.ts";
 import { TurnLog, TurnPlayer } from "../ui/turn.ts";
-
-interface Sealed {
-  orders: string;
-  salt: string;
-  revealed?: boolean;
-}
 
 // NotStarted means the realm is live but its first season has not begun.
 class NotStarted extends Error {}
 
-const sealedKey = (s: WorldStatus, who: string, turn: number) => `hexhold:sealed:${s.scope}:${who}:${turn}`;
-
-function readSealed(s: WorldStatus, who: string, turn: number): Sealed | undefined {
-  const raw = localStorage.getItem(sealedKey(s, who, turn));
-  return raw ? (JSON.parse(raw) as Sealed) : undefined;
-}
-
-function writeSealed(s: WorldStatus, who: string, turn: number, v: Sealed): void {
-  localStorage.setItem(sealedKey(s, who, turn), JSON.stringify(v));
+// sealedFor is what this browser holds for a turn that is sealed on chain.
+function sealedFor(s: WorldStatus, who: string, turn: number): Sealed | undefined {
+  const v = readSealed(s.scope, who, turn);
+  return v?.unsent ? undefined : v;
 }
 
 // What the player can do right now.
@@ -120,6 +111,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
   const extra = h("div.hud-extra"); // beside the main button: Undo, or the army picker
   const action = h("button.endturn", { onclick: () => void act() });
   const setup = h("div.setup-card");
+  const note = h("div.seal-note", { role: "status" });
 
   const stage = h(
     "section.screen.game.world",
@@ -127,6 +119,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     top,
     side.el,
     setup,
+    note,
     drawers.standings,
     drawers.replays,
     drawers.pacts,
@@ -183,10 +176,35 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     }
     if (watching === 0 && !busy) host.show(current);
     syncSeat();
+    await checkSealed();
     renderAll();
     if (status.season !== honorSeason) {
       honorSeason = status.season;
       void renderHonors();
+    }
+  }
+
+  // seat is the connected player as the sealed orders know them.
+  function seat(): Seat | undefined {
+    const mine = me();
+    return status && mine ? { scope: status.scope, address: address(), player: mine.player, open: status.open } : undefined;
+  }
+
+  // checkSealed asks the chain what this player has sealed, when this browser
+  // cannot tell: it has no orders for a turn still to reveal, or it has some
+  // whose transaction did not come back.
+  let lost: number[] = []; // turns sealed on chain, whose orders are not here
+  async function checkSealed(): Promise<void> {
+    const at = seat();
+    const known = (turn: number) => !!at && !!sealedFor(status!, at.address, turn);
+    if (!at || (known(at.open - 1) && known(at.open))) {
+      lost = [];
+      return;
+    }
+    try {
+      lost = await settle(at, await world.ledger());
+    } catch (err) {
+      console.warn("sealed orders:", (err as Error).message);
     }
   }
 
@@ -276,7 +294,58 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     renderSlot();
   }
 
+  // ---- sealed orders: the warning, the backup ----
+
+  // The note over the map says that only this browser can reveal what is
+  // sealed, or that the orders are missing. Closed, it stays away for the turn.
+  let noteFolded = 0;
+  function renderNote(): void {
+    const at = seat();
+    const missing = lost.filter((t) => t >= (status?.open ?? 0) - 1);
+    const held = at ? unrevealed(at).map((u) => u.turn) : [];
+    const on = !!at && !stale && watching === 0 && noteFolded !== at.open && (missing.length > 0 || held.length > 0);
+    note.classList.toggle("on", on);
+    note.classList.toggle("lost", missing.length > 0);
+    if (!on || !at) return;
+    const turns = (list: number[]) => `Turn ${list.join(" and ")}`;
+    replace(
+      note,
+      h(
+        "div.seal-note-text",
+        missing.length
+          ? h("span", h("b", `${turns(missing)}: sealed on chain, but the orders are not in this browser.`), missing.includes(at.open) && !missing.includes(at.open - 1) ? " Restore your backup, or seal new orders before this epoch ends." : " Restore your backup this epoch, or they are void and cost a quarter of your gold.")
+          : h("span", h("b", `${turns(held)} sealed. Keep this browser until you reveal.`), " The orders and their secret salt are stored only here; clearing the site's data loses them."),
+        h("button.iconbtn", { onclick: () => ((noteFolded = at.open), renderNote()), title: "Close", "aria-label": "Close" }, icon("close")),
+      ),
+      h(
+        "div.seal-note-acts",
+        held.length ? h("button.btn-wood", { onclick: () => backUp() }, icon("save"), h("span", "Back up orders")) : null,
+        missing.length ? h("button.btn-wood", { onclick: () => bringBack() }, icon("undo"), h("span", "Restore orders")) : null,
+      ),
+    );
+  }
+
+  function backUp(): void {
+    const at = seat();
+    if (!at || !unrevealed(at).length) return toast("Nothing to back up: you have no sealed orders waiting for a reveal.");
+    backupSheet(backupText(at), `hexhold-turn-${at.open}.json`);
+  }
+
+  function bringBack(): void {
+    if (!seat()) return toast("Connect Adena with the account that sealed the orders first.");
+    restoreSheet(async (text) => {
+      const at = seat();
+      if (!at) throw new Error("Connect Adena with the account that sealed the orders first.");
+      const turns = await restore(text, at, await world.ledger());
+      lost = lost.filter((t) => !turns.includes(t));
+      slotKey = "";
+      renderAll();
+      toast(`Orders for turn ${turns.join(" and ")} restored: they match what you sealed on chain.`, "ok", 7000);
+    });
+  }
+
   function renderAll(): void {
+    renderNote();
     renderStats();
     renderStandings();
     renderTimeline();
@@ -295,10 +364,10 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     if (watching) return "replay";
     if (!s || !who) return "connect";
     if (!me()) return "join";
-    const pending = readSealed(s, who, s.open - 1);
+    const pending = sealedFor(s, who, s.open - 1);
     const unrevealed = !!pending && !pending.revealed;
     if (s.open > s.turns) return unrevealed ? "reveal" : "over";
-    if (readSealed(s, who, s.open)) return unrevealed ? "reveal" : "sealed";
+    if (sealedFor(s, who, s.open)) return unrevealed ? "reveal" : "sealed";
     return unrevealed ? "reveal" : "seal";
   }
 
@@ -309,7 +378,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const who = address();
     if (!s || !who) return null;
     for (let t = s.open - 1; t > s.resolved; t--) {
-      if (readSealed(s, who, t)?.revealed) return { turn: t, at: s.start + (t + 1) * s.epochSeconds };
+      if (sealedFor(s, who, t)?.revealed) return { turn: t, at: s.start + (t + 1) * s.epochSeconds };
     }
     return null;
   }
@@ -520,7 +589,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
         look("seal", "Seal orders", { count: bar.orders.length ? String(bar.orders.length) : "" });
         break;
       case "reveal":
-        look("seal", s && s.open <= s.turns && !readSealed(s, address(), s.open) ? "Reveal + seal" : "Reveal", { kind: "warn" });
+        look("seal", s && s.open <= s.turns && !sealedFor(s, address(), s.open) ? "Reveal + seal" : "Reveal", { kind: "warn" });
         break;
       case "sealed": {
         const r = results();
@@ -545,7 +614,7 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
         return play(true);
       case "reveal": {
         const s = status!;
-        return play(s.open <= s.turns && !readSealed(s, address(), s.open));
+        return play(s.open <= s.turns && !sealedFor(s, address(), s.open));
       }
     }
   }
@@ -722,7 +791,9 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     }
   }
 
-  async function send(func: string, args: string[], gas: number, done: string, pkg = config.world): Promise<boolean> {
+  // send reports whether the call is on chain; "cancelled" means the person
+  // said no, and false that it failed, or that its outcome is not known.
+  async function send(func: string, args: string[], gas: number, done: string, pkg = config.world): Promise<boolean | "cancelled"> {
     sending = true;
     renderAction();
     statusLine.className = "hud-status wait";
@@ -733,13 +804,13 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
       toast(done, "ok");
       return true;
     } catch (err) {
-      toast(err instanceof WalletError ? err.message : (err as Error).message, "error", 7000);
-      return false;
+      toast((err as Error).message, "error", 7000);
+      return err instanceof WalletError && err.cancelled ? "cancelled" : false;
     } finally {
       sending = false;
       slotKey = "";
       tick();
-      await refresh();
+      await refresh().catch(() => {}); // the next poll tries again
     }
   }
 
@@ -776,22 +847,34 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     const mine = me();
     if (!s || !who || !mine) return;
     const open = s.open;
-    const pending = readSealed(s, who, open - 1);
+    const pending = sealedFor(s, who, open - 1);
     const reveal = pending && !pending.revealed ? pending : undefined;
     let hash = "";
     let next: Sealed | undefined;
     if (seal) {
-      next = { orders: format(bar.orders), salt: newSalt() };
+      next = { orders: format(bar.orders), salt: newSalt(), unsent: true };
       hash = await commitment(s.scope, open, mine.player, next.orders, next.salt);
     }
+    const long = (next && tooLong(next.orders, next.salt)) || (reveal && tooLong(reveal.orders, reveal.salt));
+    if (long) {
+      toast(`Not sent. ${long}`, "error", 7000);
+      return;
+    }
     // The orders are stored before sending, so a closed tab cannot lose them.
-    if (next) writeSealed(s, who, open, next);
+    if (next) writeSealed(s.scope, who, open, next);
     const ok = await send("Play", [String(open), hash, reveal?.orders ?? "", reveal?.salt ?? ""], 80_000_000, seal ? `Orders for turn ${open} sealed.` : "Orders revealed.");
-    if (ok) {
-      if (reveal) writeSealed(s, who, open - 1, { ...reveal, revealed: true });
+    if (ok === true) {
+      if (reveal) writeSealed(s.scope, who, open - 1, { ...reveal, revealed: true });
+      if (next) writeSealed(s.scope, who, open, { ...next, unsent: false });
+      lost = lost.filter((t) => t !== open);
       bar.orders = [];
-    } else if (next) {
-      localStorage.removeItem(sealedKey(s, who, open));
+      noteFolded = 0;
+    } else if (ok === "cancelled") {
+      if (next) dropSealed(s.scope, who, open);
+    } else if (next && sealedFor(s, who, open)) {
+      // send has read the chain again since: the transaction did land.
+      toast(`Turn ${open} is sealed after all: the transaction is on chain.`, "ok", 7000);
+      bar.orders = [];
     }
     slotKey = "";
     renderAll();
@@ -805,6 +888,8 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
         h("button.btn-wood", { onclick: () => close() }, icon("play"), h("span", "Resume")),
         h("button.btn-wood", { onclick: () => (close(), openHowTo()) }, icon("help"), h("span", "How to play")),
         h("button.btn-wood", { onclick: () => (close(), openSettings()) }, icon("settings"), h("span", "Settings")),
+        h("button.btn-wood", { onclick: () => (close(), backUp()) }, icon("save"), h("span", "Back up sealed orders")),
+        h("button.btn-wood", { onclick: () => (close(), bringBack()) }, icon("undo"), h("span", "Restore sealed orders")),
         h("a.btn-wood", { href: gnowebUrl(config.world), target: "_blank", rel: "noopener" }, icon("chain"), h("span", "Open in gnoweb")),
         h("a.btn-wood", { href: "#/play/quick" }, icon("swords"), h("span", "Quick battle")),
         h("a.btn-wood", { href: "#/", onclick: () => close() }, icon("back"), h("span", "Quit to title")),
@@ -817,7 +902,9 @@ export async function worldPage(root: HTMLElement, args: string[]): Promise<() =
     slotKey = "";
     syncSeat();
     void readBalance();
+    lost = [];
     renderAll();
+    void checkSealed().then(renderAll);
     void renderHonors();
   });
 

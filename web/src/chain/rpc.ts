@@ -35,6 +35,11 @@ const tries = 4; // per read, spread over the nodes
 const defaultTimeoutMs = 25_000; // an arena Simulate can take a while on a busy node
 export const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+export interface TxResult {
+  height: number;
+  events: { type?: string; pkg_path?: string; attrs?: { key: string; value: string }[] }[];
+}
+
 // Retry marks a failure worth another try: the node, not the query, failed.
 class Retry extends Error {}
 
@@ -109,6 +114,27 @@ export class Rpc {
     return fromBase64(out.Data ?? answer.Value ?? "");
   }
 
+  // tx reads a transaction that is in a block, by its hash in base64. A node
+  // indexes it a moment after the block, so a miss is asked again for a while.
+  async tx(hash: string): Promise<TxResult> {
+    for (let k = 0; ; k++) {
+      try {
+        const res = await fetch(this.urls[(this.next + k) % this.urls.length], {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tx", params: { hash } }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        const found = (await res.json())?.result;
+        if (found) return { height: Number(found.height), events: found.tx_result?.ResponseBase?.Events ?? [] };
+      } catch {
+        // the next try may reach another node
+      }
+      if (k === 5) throw new ChainError("The transaction cannot be read yet", false, true);
+      await pause(1500);
+    }
+  }
+
   // eval calls a realm function that returns one string and gives back that
   // string. vm/qeval prints it as ("..." string), Go-quoted.
   async eval(pkg: string, call: string): Promise<string> {
@@ -140,7 +166,7 @@ export class Rpc {
 export const quote = (s: string): string => JSON.stringify(s);
 
 // unquote reads the inside of a Go-quoted string: JSON escapes plus \x and \a.
-function unquote(s: string): string {
+export function unquote(s: string): string {
   return s.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[abfnrtv\\"'])/g, (_, e: string) => {
     switch (e[0]) {
       case "x":

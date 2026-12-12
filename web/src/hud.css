@@ -1193,6 +1193,28 @@ button.chip-stat {
   .chip-stat .plus {
     display: none;
   }
+  /* Two rows: the stats beside the buttons, the status under both. */
+  .hud-top {
+    grid-template-columns: auto 1fr auto;
+    gap: 3px 6px;
+  }
+  .hud-center {
+    display: contents;
+  }
+  .hud-left {
+    gap: 2px;
+  }
+  /* Music stays in Settings: four counters need the room. */
+  .hud-left .sound-btn + .sound-btn {
+    display: none;
+  }
+  .hud-stats {
+    gap: 4px;
+  }
+  .hud-status {
+    grid-area: 2 / 1 / auto / -1;
+    max-width: none;
+  }
   .hud-top .iconbtn {
     width: 38px;
     height: 38px;
@@ -2302,4 +2324,155 @@ button.chip-stat {
     max-width: calc(100vw - 78px);
     transform: none;
   }
+}
+
+/* ---- the title's two modes ---- */
+.title-modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: stretch;
+  gap: 16px;
+}
+.title-modes > a {
+  width: min(340px, calc(100vw - 48px));
+  height: 84px;
+  padding: 0 24px;
+  justify-content: flex-start;
+}
+.title-modes > .btn-wood {
+  gap: 14px;
+  border-radius: 18px;
+  font-size: 22px;
+}
+.title-modes > .btn-wood .icon {
+  width: 30px;
+  height: 30px;
+}
+.mode-label {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  line-height: 1.1;
+}
+.mode-label small {
+  font: 600 13.5px system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  text-shadow: none;
+  opacity: 0.85;
+}
+
+/* ---- sealed orders: the warning and its sheets ---- */
+.seal-note {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: calc(var(--hud-top, 70px) + 12px);
+  display: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  width: max-content;
+  max-width: min(720px, calc(100vw - 180px));
+  padding: 10px 12px 10px 16px;
+  border-radius: 14px;
+  background: var(--stone);
+  border: 1px solid var(--brass-lo);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  color: var(--parch);
+  font: 500 13.5px/1.4 system-ui, sans-serif;
+  transform: translateX(-50%);
+}
+.seal-note.on {
+  display: flex;
+}
+.seal-note.lost {
+  border-color: var(--bad);
+}
+.seal-note-text {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.seal-note-text .iconbtn {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+}
+.seal-note-text .icon {
+  width: 14px;
+  height: 14px;
+}
+.seal-note-acts,
+.backup-acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.seal-note .btn-wood {
+  min-height: 38px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.backup-text {
+  width: 100%;
+  margin: 4px 0 12px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--edge);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--parch);
+  font: 12.5px/1.45 ui-monospace, Consolas, monospace;
+  word-break: break-all;
+  resize: vertical;
+}
+.backup-acts input[type="file"] {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+@media (max-width: 520px) {
+  .title-modes > a {
+    height: 74px;
+  }
+  .seal-note {
+    left: 10px;
+    max-width: calc(100vw - 78px);
+    transform: none;
+  }
+}
+
+/* Messages go below the note, not over its buttons. */
+body:not(.has-topbar):has(.seal-note.on) .toasts {
+  top: calc(var(--hud-top, 70px) + 150px);
+}
+@media (max-width: 520px) {
+  body:not(.has-topbar):has(.seal-note.on) .toasts {
+    top: calc(var(--hud-top, 80px) + 230px);
+  }
+}
+
+/* ---- the record button ---- */
+.record .btn-wood small {
+  display: block;
+  font: 600 12px system-ui, sans-serif;
+  opacity: 0.8;
+}
+.tx-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tx-line .iconbtn {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+}
+.tx-line .iconbtn .icon {
+  width: 15px;
+  height: 15px;
 }

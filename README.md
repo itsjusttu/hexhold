@@ -23,7 +23,7 @@ A free-to-play territory strategy game on a hex map shared by all players, built
 Hexhold has no game server: the only program we run for it is a small keeper that calls a public function, and anyone can call it instead. These are the parts of Gno that make that possible, and where the game uses them.
 
 - **The rules are a library, not a copy.** [`p/engine`](https://onyx.testnets.gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2$source) is a pure package. The season world and the arena import the same one, so a quick battle follows the same combat rules as the season. Any realm can import it too.
-- **You can read what you play.** Gno runs source code, not bytecode. The combat formula, the house bots and the 25% penalty are on gnoweb, in Go syntax, next to the game itself.
+- **You can read what you play.** Gno stores the source on chain and interprets it. The combat formula, the house bots and the 25% penalty are on gnoweb, in Go syntax, next to the game itself.
 - **Real computation is free to read.** A node runs any realm function as a query. That is why a whole quick battle needs no wallet, and why a replay page can resolve a past turn again and compare the hash each time you open it.
 - **The chain serves the game.** `Render` draws the map, the standings, every replay and the order form. If our website disappears, Hexhold is still playable in gnoweb.
 - **Realms talk in types.** A plugin realm adds a unit by calling `RegisterUnit` on the world; the agent leaderboard and the badge realm read the world the same way. No bridge, no oracle, no ABI file.
@@ -319,7 +319,7 @@ Badges are stored under the winner's address, with no function to move or remove
 
 ## Tests
 
-`bash scripts/test.sh` runs 136 Gno unit tests and 16 filetests (gas pinned) package by package, then lint and the format check; the web client has 45 tests, most of them on turns captured from the chain. CI runs both on every push ([test.yml](.github/workflows/test.yml)).
+`bash scripts/test.sh` runs 136 Gno unit tests and 16 filetests (gas pinned) package by package, then lint and the format check; the web client has 51 tests, most of them on turns captured from the chain. CI runs both on every push ([test.yml](.github/workflows/test.yml)).
 
 ## Limitations
 
@@ -327,6 +327,8 @@ Badges are stored under the winner's address, with no function to move or remove
 - **Running the world costs about 30 GNOT a day** in crank gas, paid by whoever cranks (the keeper). On testnet the faucet covers it; on a real network it would need a sponsor or a fee.
 - **Results arrive one epoch late.** A turn sealed in epoch *k* is revealed in *k+1* and resolves from *k+2*. That is the price of one transaction per epoch.
 - **Someone has to crank.** Turns resolve only when `Crank` is called. The keeper, its backup and any player can do it, but if nobody does, the world waits.
+- **Order length is checked late.** The size of revealed orders and salt is checked when the turn resolves, where oversized orders are skipped, not in `Play` when they are revealed. A seated player could store long text and raise everyone's gas until the turn closes; only the storage deposit (0.0001 GNOT per byte) holds them back. Our web client and the sample agent refuse to send orders over 256 bytes or a salt over 64. The next world version rejects them in `Play` (see [Roadmap](#roadmap)).
+- **Sealed orders live in your browser.** The chain holds only their hash, so clearing the site's data before the reveal loses them (25% of your gold). The season page warns about this, and can back the orders up as a small JSON text and restore it, checked against the hash on chain.
 - **A slow testnet shows saved data.** There is no backend, so the client depends on public Onyx nodes. When they take more than 8 seconds or do not answer, the landing page and the season world show a snapshot of earlier chain data (read only), and a quick battle that is still loading plays a battle captured earlier from the arena realm. Each is labelled on screen with its time, and live data replaces it as soon as the chain answers. Playing needs the live chain.
 - **Testnet only.** Onyx parks new packages until an approver enables them, packages are immutable, and an enable may use at most 100M gas. So each realm change is a new version path (`world/v1` to `v3` and `arena/v1` are still on chain, superseded), and realm `init` code is kept light.
 - **Balance is measured with scripted players.** The 57% figure comes from bots, not people. House bots are simple and predictable.
@@ -352,6 +354,7 @@ Hexhold is built to keep running after judging. The engine is a pure package and
 
 ## Roadmap
 
+- Reject oversized orders and salts in `Play`, at the reveal, in the next world version.
 - A fee share for plugin authors (left out: it needs GNOT flows the game otherwise avoids).
 - Larger maps and more seats, with new balance runs.
 - Agent memory and planning beyond one turn for the language-model hook.

@@ -17,6 +17,7 @@ export const config = {
   arena: env.VITE_ARENA ?? `gno.land/r/${owner}/hexhold/arena/v3`,
   badges: env.VITE_BADGES ?? `gno.land/r/${owner}/hexhold/badges721/v1`,
   faucet: "https://faucet.gno.land",
+  explorer: env.VITE_EXPLORER ?? "https://gnoscan.io",
   get rpc(): string {
     return this.rpcs[0];
   },

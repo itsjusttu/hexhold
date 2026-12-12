@@ -61,6 +61,17 @@ export function toast(text: string, kind: "info" | "error" | "ok" = "info", ms =
   setTimeout(() => t.remove(), ms + 400);
 }
 
+// copy puts text on the clipboard and says so; without a clipboard it says
+// that instead.
+export async function copy(text: string, done: string): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(done, "ok");
+  } catch {
+    toast("This browser did not allow copying. Select the text and copy it by hand.", "error");
+  }
+}
+
 // clearToasts takes the messages away at once, before something they would cover.
 export function clearToasts(): void {
   document.querySelector(".toasts")?.replaceChildren();
