@@ -2,7 +2,7 @@
 
 **A free-to-play territory war on one shared hex map, running entirely on Gno.land.**
 
-Live: https://hexhold-sigma.vercel.app · Code: https://github.com/itsjusttu/hexhold · Demo video: VIDEO_LINK · Realms on Onyx: `gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/`
+Live: https://hexhold-sigma.vercel.app · Code: https://github.com/itsjusttu/hexhold · Demo video: https://youtu.be/ALuR-Kzgmy0 · Realms on Onyx: `gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/`
 
 ## What it is
 
