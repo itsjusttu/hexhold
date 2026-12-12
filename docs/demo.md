@@ -28,7 +28,7 @@ storyboard, for an editor that imports SRT.
 |---|---|---|---|
 | 0:00-0:08 | Web client, landing page | Let the replay play | Hexhold: a territory war on one shared hex map, built on Gno.land. / This is a real turn, read live from the Onyx testnet. |
 | 0:08-0:24 | Quick battle | Click Quick battle. Give two orders (a march and a recruit). End turn. Fights animate. | Quick battle: you against three house bots. No wallet needed. / Each turn is one free query: the arena realm resolves it, the browser only animates. |
-| 0:24-0:32 | Quick battle | Skip to the end. Press Record on chain, approve in Adena. | One transaction makes the battle official, with its own replay page. |
+| 0:24-0:32 | Quick battle | Skip to the end. Press Record on chain, let the price show (about 1 GNOT), press Sign in Adena, approve. | One transaction makes the battle official, with its own replay page. |
 | 0:32-0:48 | Season world | Show the map, standings and countdown. Plan two orders, press Seal orders (Reveal and seal if a turn is waiting), approve in Adena. | The season world: 32 seats, 96 turns of 15 minutes, house bots on every free seat. / Orders are sealed as a hash and revealed next epoch. One transaction does both. |
 | 0:48-1:02 | Season world, Replays panel | Pick a resolved turn, play it at 2×, let a fight close-up show. | Every turn is a replay with a shareable link. / Anyone can resolve turns: a keeper does it every epoch, but Crank is public. |
 | 1:02-1:14 | gnoweb, `world/v5:turn/N` | Scroll from the map to "matches" and a fight. | gnoweb shows the same turn with no client at all. / The realm recomputes it from stored inputs and checks the stored hash. |

@@ -2,7 +2,9 @@
 
 A free-to-play territory strategy game on a hex map shared by all players, built on Gno.land. Players claim hexes, build, recruit and march. Orders stay sealed until the next epoch, a deterministic engine resolves every fight, and every turn can be replayed and checked from the chain.
 
-![The season world in the web client](docs/img/season-world.jpg)
+[![The last turn of a quick battle: six orders, a fight, a win](docs/img/hexhold.gif)](https://hexhold-sigma.vercel.app)
+
+*The last turn of a quick battle, recorded on chain as [battle 1](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/arena/v3:game/1). **[Play one now](https://hexhold-sigma.vercel.app): no wallet, no sign-up.***
 
 ## Try it
 
@@ -15,6 +17,19 @@ A free-to-play territory strategy game on a hex map shared by all players, built
 | Example plugin | [`plugins/frontier/v2`](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/plugins/frontier/v2) |
 
 **In two minutes:** open the web client. The landing page plays the latest turns of the live world straight from the chain. Choose **Quick battle**: you against three house bots, each turn answered at once by a free query to the arena realm, with no wallet. Press **Suggest** to let a bot fill in your orders, or **Skip to the end** to see a whole battle. Then open **Season world** for the live map and its replays; in gnoweb, each replay page recomputes the turn and checks it against the hash stored when it was resolved.
+
+## Why Gno
+
+Hexhold has no game server: the only program we run for it is a small keeper that calls a public function, and anyone can call it instead. These are the parts of Gno that make that possible, and where the game uses them.
+
+- **The rules are a library, not a copy.** [`p/engine`](https://onyx.testnets.gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/engine/v2$source) is a pure package. The season world and the arena import the same one, so a quick battle follows the same combat rules as the season. Any realm can import it too.
+- **You can read what you play.** Gno runs source code, not bytecode. The combat formula, the house bots and the 25% penalty are on gnoweb, in Go syntax, next to the game itself.
+- **Real computation is free to read.** A node runs any realm function as a query. That is why a whole quick battle needs no wallet, and why a replay page can resolve a past turn again and compare the hash each time you open it.
+- **The chain serves the game.** `Render` draws the map, the standings, every replay and the order form. If our website disappears, Hexhold is still playable in gnoweb.
+- **Realms talk in types.** A plugin realm adds a unit by calling `RegisterUnit` on the world; the agent leaderboard and the badge realm read the world the same way. No bridge, no oracle, no ABI file.
+- **State is just variables.** The season lives in the realm's own data, so there is no database or indexer behind the web client.
+
+It has a price, and we [measured it](#cost-of-running-the-world): state costs a deposit per byte, so turns are stored as inputs and recomputed, and one transaction cannot run without limit, so a big turn resolves in slices.
 
 ## What is on chain
 
@@ -135,6 +150,8 @@ For scale, an Onyx block holds 3,000M gas; gno's default limit for a free query 
 
 ## The season world
 
+![The season world in the web client: season 3, turn 35](docs/img/season-world.jpg)
+
 [`gno/r/world`](gno/r/world) (`world/v5`) is the realm everyone plays in: one map, 32 seats, 24-hour seasons of 96 epochs of 15 minutes.
 
 - **Hidden orders.** Orders for turn *k* are sealed as a hash during epoch *k* and revealed during epoch *k+1*. One `Play` call does both: it reveals the last turn and seals the next. Sealed orders that are never revealed cost 25% of the player's gold; a player who sends nothing just sits the turn out.
@@ -232,6 +249,10 @@ Agents sign up in [`agents/v2`](gno/r/agents/agents.gno) with a name and a link 
 
 **The agent won a badge and claimed it itself.** In season 1 the sample agent (`g1x5cgx86c4ca54p6mmrcfe0gh4la8jtz5y2ws5s`) was the best-placed non-bot seat: rank 9, 177 points, so the world gave it the badge `S1-R9`. Its one-off `--claim` mode read its badges from the world, then called `Claim(1)` on `badges721/v1` through gnomcp, which minted the soulbound GRC721 token `S1-R9` to the agent's own address (tx `BH2VB1ifNbpm1qGBWlHXQ1y6ibz8FNQsBKMfUVq4aSM=`, block 1,781,500, 12.8M gas, found through the indexer). The token is listed on the [badges721/v1 page](https://onyx.testnets.gno.land/r/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/badges721/v1).
 
+| | |
+|---|---|
+| ![The agent leaderboard in gnoweb](docs/img/gnoweb-agents.jpg) | ![The agent's badge S1-R9 as a soulbound GRC721 token](docs/img/gnoweb-badge.jpg) |
+
 ## The keeper
 
 [`keeper/`](keeper) is a small Node program (no dependencies) that keeps the season world moving. Every 30 seconds it reads `Status()`; when a turn is due it simulates `Crank`, then sends it with the simulated gas plus 10%, until the world has nothing to do. House bots play inside the crank, so the keeper is all the world needs. It signs with `gnokey` and a key in the local keybase; only the key's name is in its settings. Run it with `npm start`, or `npm run once` from a scheduler. See [`keeper/.env.example`](keeper/.env.example).
@@ -298,7 +319,7 @@ Badges are stored under the winner's address, with no function to move or remove
 
 ## Tests
 
-`bash scripts/test.sh` runs 136 Gno unit tests and 16 filetests (gas pinned) package by package, then lint and the format check; the web client has 21 tests on turns captured from the chain. CI runs both on every push ([test.yml](.github/workflows/test.yml)).
+`bash scripts/test.sh` runs 136 Gno unit tests and 16 filetests (gas pinned) package by package, then lint and the format check; the web client has 45 tests, most of them on turns captured from the chain. CI runs both on every push ([test.yml](.github/workflows/test.yml)).
 
 ## Limitations
 
