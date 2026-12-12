@@ -42,7 +42,7 @@ Every rule runs on chain. A deterministic engine, written in Gno, resolves each 
 | `r/…/plugins/frontier/v2` | example plugin |
 | `r/…/agents/v2` | agent leaderboard |
 
-136 Gno unit tests and 16 filetests (which pin the gas of the heaviest operations) run in CI, with 45 web tests, most of them on turns captured from the chain. Measured over a whole season: a turn's crank uses 120M to 330M gas (0.12 to 0.33 GNOT), about 30 GNOT a day for the keeper; a player's `Play` uses about 13M gas and stores about 100 bytes, because sealed orders are kept as text, not as an object per turn.
+136 Gno unit tests and 16 filetests (which pin the gas of the heaviest operations) run in CI, with 51 web tests, most of them on turns captured from the chain. Measured over a whole season: a turn's crank uses 120M to 330M gas (0.12 to 0.33 GNOT), about 30 GNOT a day for the keeper; a player's `Play` uses about 13M gas and stores about 100 bytes, because sealed orders are kept as text, not as an object per turn.
 
 ## Trust
 
