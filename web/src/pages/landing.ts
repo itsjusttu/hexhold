@@ -197,7 +197,9 @@ export async function landingPage(root: HTMLElement): Promise<() => void> {
     const names = (p: number) => (p === 0 ? "Neutral guards" : `Bot ${p}`);
     host.setNames(names);
     host.season(seasonForSeed(battle.seed));
-    replace(caption, "Behind you: a battle recorded from the arena realm, shown until the chain answers.");
+    replace(caption, battle.record
+        ? `Behind you: arena battle #${battle.record.id}, recorded on chain, shown until the chain answers.`
+        : "Behind you: a battle captured from the arena realm, shown until the chain answers.");
     while (alive) await playRecorded(host, player, battle, names, () => !alive);
   }
 

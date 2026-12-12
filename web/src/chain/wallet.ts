@@ -6,6 +6,7 @@
 // sets them because Adena's default fee is below the testnet minimum.
 
 import { config } from "../config.ts";
+import { leastFee } from "./simulate.ts";
 
 interface AdenaResponse<T = unknown> {
   code: number;
@@ -90,13 +91,14 @@ export interface Sent {
 }
 
 // call sends one realm function call. gas is what the call may use; the fee
-// follows the testnet price of 1 ugnot per 1000 gas, with a margin.
-export async function call(pkg: string, func: string, args: string[], gas: number): Promise<Sent> {
+// (ugnot) follows the testnet price, with a margin, unless the caller has
+// already told the person another one.
+export async function call(pkg: string, func: string, args: string[], gas: number, fee = Math.ceil(leastFee(gas) * 1.1)): Promise<Sent> {
   const caller = account || (await connect());
   const res = await adena().DoContract({
     messages: [{ type: "/vm.m_call", value: { caller, send: "", pkg_path: pkg, func, args } }],
     gasWanted: gas,
-    gasFee: Math.ceil((gas / 1000) * 1.1),
+    gasFee: fee,
   });
   if (res.status !== "success") {
     if (res.type === "TRANSACTION_REJECTED") throw new WalletError("You cancelled the transaction.");
