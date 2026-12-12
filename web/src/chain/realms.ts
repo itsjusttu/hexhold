@@ -3,6 +3,7 @@
 import { config } from "../config.ts";
 import type { GameEvent } from "../game/events.ts";
 import type { RulesJson } from "../game/rules.ts";
+import { readLedger } from "../game/sealed.ts";
 import { decodeHex } from "../game/world.ts";
 import { lag } from "./fresh.ts";
 import { pause, quote, Rpc, setHealth } from "./rpc.ts";
@@ -102,6 +103,9 @@ export const world = {
   badges: (addr: string) => rpc.json<Badge[]>(config.world, `Badges(${quote(addr)})`),
   // state returns the map, no older than the given resolved turn.
   state: (resolved = 0) => freshState(resolved),
+  // ledger is what players have sealed for the turns not resolved yet. The
+  // realm has no function for it, but a query can read its variables.
+  ledger: async () => readLedger(await rpc.query("vm/qeval", `${config.world}.current.book`)),
   replay: (turn: number) => rpc.json<WorldReplay>(config.world, `Replay(${turn})`),
 };
 

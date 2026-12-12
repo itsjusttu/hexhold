@@ -49,7 +49,11 @@ export async function landingPage(root: HTMLElement): Promise<() => void> {
   const menu = h(
     "div.title-menu",
     wordmark(),
-    h("a.btn-play", { href: "#/play", onclick: () => sfx("tap") }, icon("play"), h("span", "Play")),
+    h(
+      "div.title-modes",
+      h("a.btn-play", { href: "#/play/quick", onclick: () => sfx("tap") }, icon("swords"), h("span.mode-label", "Quick battle", h("small", "No wallet · instant turns"))),
+      h("a.btn-wood", { href: "#/world", onclick: () => sfx("tap") }, icon("globe"), h("span.mode-label", "Season world", h("small", "Adena wallet · 15-minute turns"))),
+    ),
     h(
       "div.title-row",
       h("button.btn-wood", { onclick: () => openHowTo() }, icon("help"), h("span", "How to play")),

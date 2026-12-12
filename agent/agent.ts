@@ -19,7 +19,7 @@
 //   WORLD_REALM, AGENTS_REALM, BADGES_REALM   realm paths, if not the defaults below
 
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { commitment, newSalt } from "../web/src/chain/commit.ts";
+import { commitment, newSalt, tooLong } from "../web/src/chain/commit.ts";
 import { format, parse } from "../web/src/game/orders.ts";
 import { addRules, maxOrders, type RulesJson } from "../web/src/game/rules.ts";
 import { decodeHex, type Board } from "../web/src/game/world.ts";
@@ -167,11 +167,15 @@ async function epoch(me: string, read: Read, call: Call): Promise<string> {
       }
     }
     next = { orders: format(orders), salt: newSalt() };
+    const long = tooLong(next.orders, next.salt);
+    if (long) throw new Error(`not sent: ${long}`);
     hash = await commitment(s.scope, open, seat.player, next.orders, next.salt);
     memory[sealedKey(open)] = next; // stored before sending, so a crash cannot lose it
     remember();
   }
   if (!next && !reveal) return "the season takes no more orders";
+  const longReveal = reveal && tooLong(reveal.orders, reveal.salt);
+  if (longReveal) throw new Error(`not revealed: ${longReveal}`);
 
   try {
     await call(world, "Play", [String(open), hash, reveal?.orders ?? "", reveal?.salt ?? ""]);

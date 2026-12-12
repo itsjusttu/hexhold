@@ -36,7 +36,15 @@ declare global {
   }
 }
 
-export class WalletError extends Error {}
+export class WalletError extends Error {
+  // cancelled is set when the person said no: nothing was sent.
+  readonly cancelled: boolean;
+
+  constructor(message: string, cancelled = false) {
+    super(message);
+    this.cancelled = cancelled;
+  }
+}
 
 export const hasWallet = (): boolean => typeof window !== "undefined" && !!window.adena;
 
@@ -101,7 +109,7 @@ export async function call(pkg: string, func: string, args: string[], gas: numbe
     gasFee: fee,
   });
   if (res.status !== "success") {
-    if (res.type === "TRANSACTION_REJECTED") throw new WalletError("You cancelled the transaction.");
+    if (res.type === "TRANSACTION_REJECTED") throw new WalletError("You cancelled the transaction.", true);
     const log = (res.data as { log?: string } | undefined)?.log ?? "";
     throw new WalletError(friendlyLog(log) || res.message);
   }
