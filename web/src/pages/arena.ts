@@ -21,7 +21,7 @@ import { CommandBar } from "../ui/bar.ts";
 import { BoardHost } from "../ui/board.ts";
 import { Coach } from "../ui/coach.ts";
 import { fightCard } from "../ui/fightcard.ts";
-import { external, h, replace, toast } from "../ui/dom.ts";
+import { clearToasts, external, h, replace, toast } from "../ui/dom.ts";
 import { icon, unitIcons } from "../ui/icons.ts";
 import { hudTop, rail, trackTop } from "../ui/hud.ts";
 import { openHowTo, openSettings, sheet } from "../ui/menus.ts";
@@ -466,6 +466,7 @@ export async function arenaPage(root: HTMLElement, args: string[]): Promise<() =
     const orders = format(bar.orders);
     const next = [...moves, orders];
     bar.deselect();
+    clearToasts();
     host.view.setPlan([], you);
     setBusy(true, `Gno is resolving turn ${next.length}…`);
     let result: ArenaTurn;

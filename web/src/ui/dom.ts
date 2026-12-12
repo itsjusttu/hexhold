@@ -61,6 +61,11 @@ export function toast(text: string, kind: "info" | "error" | "ok" = "info", ms =
   setTimeout(() => t.remove(), ms + 400);
 }
 
+// clearToasts takes the messages away at once, before something they would cover.
+export function clearToasts(): void {
+  document.querySelector(".toasts")?.replaceChildren();
+}
+
 export function clock(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
   const m = Math.floor(s / 60);
