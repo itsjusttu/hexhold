@@ -64,14 +64,14 @@ for entry in "${packages[@]}"; do
     rm -rf "$stage"
   fi
   echo -n "waiting for the approver to enable it"
-  for _ in $(seq 1 90); do
+  for _ in $(seq 1 720); do
     [ "$(status "$path")" = live ] && break
     echo -n .
     sleep 10
   done
   echo
   if [ "$(status "$path")" != live ]; then
-    echo "still not live after 15 minutes: $path"
+    echo "still not live after 2 hours: $path"
     gnokey query vm/qpkgmeta_json -data "$path" -remote "$remote"
     exit 1
   fi
