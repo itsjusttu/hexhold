@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/view/v1"
+	"gno.land/p/g1gh6m2p48nrtdkp2l2yu295047vwek4cvxxcpnj/hexhold/view/v2"
 )
 
 // record is a finished battle kept on chain. Its turns are rebuilt from seed

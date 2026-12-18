@@ -13,16 +13,18 @@ import (
 // Names gives a player's name; player 0 is never asked for.
 type Names func(p int) string
 
-func (n Names) owner(p int) string {
+// ownerName is a plain function, not a method on Names: mainnet does not
+// enable methods declared on a func type in /p/ packages.
+func ownerName(name Names, p int) string {
 	if p == 0 {
 		return "neutral"
 	}
-	return n(p)
+	return name(p)
 }
 
 // Event describes one event in a sentence.
 func Event(w *engine.World, ev engine.Event, name Names) string {
-	who := name.owner(ev.Player)
+	who := ownerName(name, ev.Player)
 	at := "hex " + strconv.Itoa(ev.Tile)
 	switch ev.Kind {
 	case engine.EvForfeit:
@@ -44,7 +46,7 @@ func Event(w *engine.World, ev engine.Event, name Names) string {
 	case engine.EvBattle:
 		return "Battle for " + at + "."
 	case engine.EvCaptured:
-		return who + " took " + at + " from " + name.owner(ev.Prev) + "."
+		return who + " took " + at + " from " + ownerName(name, ev.Prev) + "."
 	}
 	return "Event " + strconv.Itoa(ev.Kind) + "."
 }
@@ -71,7 +73,7 @@ func Fight(before *engine.World, ev engine.Event, name Names) string {
 		if side.Defending {
 			role = " (defends)"
 		}
-		b.WriteString("| " + name.owner(side.Player) + role + " | " + Units(side.Before) + " | " + Units(side.After) +
+		b.WriteString("| " + ownerName(name, side.Player) + role + " | " + Units(side.Before) + " | " + Units(side.After) +
 			" | " + strconv.Itoa((side.Power+50)/100) + " | " + strconv.Itoa(side.Luck) + "% |\n")
 	}
 	return b.String()
@@ -88,7 +90,7 @@ func Changes(before, after *engine.World, name Names) (string, []bool) {
 			continue
 		}
 		changed[h] = true
-		rows += "| " + strconv.Itoa(h) + " | " + name.owner(was.Owner) + arrow(name.owner(was.Owner), name.owner(now.Owner)) +
+		rows += "| " + strconv.Itoa(h) + " | " + ownerName(name, was.Owner) + arrow(ownerName(name, was.Owner), ownerName(name, now.Owner)) +
 			" | " + Units(was.Units) + arrow(Units(was.Units), Units(now.Units)) +
 			" | " + Building(after, was.Building) + arrow(Building(after, was.Building), Building(after, now.Building)) + " |\n"
 	}
