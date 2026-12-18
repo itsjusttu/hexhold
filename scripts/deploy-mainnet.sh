@@ -18,11 +18,11 @@ chain=gnoland-1
 # dir  gas-wanted
 packages=(
   "gno/p/engine 100000000"
-  "gno/p/commit 40000000"
   "gno/p/bot 40000000"
   "gno/p/view 50000000"
-  "gno/p/pages 60000000"
   "gno/r/arena 60000000"
+  "gno/p/commit 40000000"
+  "gno/p/pages 60000000"
   "gno/r/world 100000000"
   "gno/r/frontier 30000000"
   "gno/r/agents 30000000"
